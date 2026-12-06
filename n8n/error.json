@@ -1,5 +1,5 @@
 {
-  "name": "Life coach: error alerts",
+  "name": "Nudge: error alerts",
   "nodes": [
     {
       "parameters": {},
@@ -15,9 +15,9 @@
     {
       "parameters": {
         "sendTo": "abhishek17r@gmail.com",
-        "subject": "={{ 'Coach: a run failed (' + $json.workflow.name + ')' }}",
+        "subject": "={{ 'Nudge: a run failed (' + $json.workflow.name + ')' }}",
         "emailType": "text",
-        "message": "={{ 'The coach hit an error and did not finish.\\n\\nWorkflow: ' + $json.workflow.name + '\\nNode: ' + ($json.execution.lastNodeExecuted || '?') + '\\nError: ' + (($json.execution.error || {}).message || 'unknown') + '\\nTime: ' + $now.setZone('Asia/Kolkata').toFormat('ccc d LLL, HH:mm') + ' IST\\nExecution: ' + ($json.execution.url || '') + '\\n\\nIf this was a reply of yours, it may not have been logged. Re-send it or log it in Notion.\\n\\n[coach]' }}",
+        "message": "={{ 'Nudge hit an error and did not finish.\\n\\nWorkflow: ' + $json.workflow.name + '\\nNode: ' + ($json.execution.lastNodeExecuted || '?') + '\\nError: ' + (($json.execution.error || {}).message || 'unknown') + '\\nTime: ' + $now.setZone('Asia/Kolkata').toFormat('ccc d LLL, HH:mm') + ' IST\\nExecution: ' + ($json.execution.url || '') + '\\n\\nIf this was a reply of yours, it may not have been logged. Re-send it or log it in Notion.\\n\\n[nudge]' }}",
         "options": {
           "appendAttribution": false
         }

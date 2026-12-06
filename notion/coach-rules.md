@@ -1,5 +1,7 @@
 # Coach rules (v1)
 
+Nudge follows these rules on every run.
+
 Guardrails every coach run follows: scheduled runs, email replies and events. Only Abhishek edits this page; the coach never does.
 
 ## Who and what

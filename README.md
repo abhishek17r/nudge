@@ -1,6 +1,6 @@
-# Life coach — v1 checkpoint (6 Dec 2026)
+# Nudge — v1 (6 Dec 2026)
 
-A personal AI coach. Opus plans on a schedule, Haiku (in n8n) handles email replies in real time, and Notion is the shared memory.
+Nudge is a personal AI coach. Opus plans on a schedule, Haiku (in n8n) handles email replies in real time, and Notion is the shared memory.
 
 Write-up: https://claude.ai/artifact/4C8vwB88CB758z93ogUvp6 (tech blog + LinkedIn article tabs)
 
@@ -16,14 +16,14 @@ Write-up: https://claude.ai/artifact/4C8vwB88CB758z93ogUvp6 (tech blog + LinkedI
 | Gym check-in | iPhone Shortcuts "Arrive" automation → n8n health webhook | on arrival at the gym |
 | Error alerts | n8n error workflow | on any workflow failure |
 
-Email: one thread per day, subject `Coach: <Day, D Mon>`, opened the night before. Weekly and monthly reports get fresh threads. Every coach email ends with `[coach]`.
+Email: one thread per day, subject `Nudge: <Day, D Mon>`, opened the night before. Weekly and monthly reports get fresh threads. Every Nudge email ends with `[nudge]`.
 
 ## Repo layout
 
 - `n8n/` — the three live workflows, exported from n8n (no credential secrets; credential references by id only).
-  - `inbound.json` — Life coach: Gmail push inbound (id `MSgRucHysxzrjeDb`)
-  - `error.json` — Life coach: error alerts (id `lKCTxe1FaBowq2kV`)
-  - `health.json` — Life coach: health data push (id `sIUFHpun96HYEPf1`)
+  - `inbound.json` — Nudge: Gmail push inbound (id `MSgRucHysxzrjeDb`)
+  - `error.json` — Nudge: error alerts (id `lKCTxe1FaBowq2kV`)
+  - `health.json` — Nudge: health data push (id `sIUFHpun96HYEPf1`)
 - `scheduled-tasks/` — prompts of the four Claude scheduled tasks, as of v1.
 - `notion/` — database map and the Coach rules (guardrails) text.
 
@@ -45,7 +45,7 @@ Email: one thread per day, subject `Coach: <Day, D Mon>`, opened the night befor
 
 ## Pending for v2
 
-- LinkedIn: n8n Gmail credential for abhishek0288r + "Life coach: LinkedIn inbox" polling workflow (read-only), coach agent as a shared sub-workflow.
+- LinkedIn: n8n Gmail credential for abhishek0288r + "Nudge: LinkedIn inbox" polling workflow (read-only), coach agent as a shared sub-workflow.
 - Resume tailoring: FlowCV export → "Resume master" in Notion; `Tailor:` emails.
 - Gym arrival Shortcut on the iPhone.
 
