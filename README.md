@@ -2,6 +2,8 @@
 
 Nudge is a personal AI coach. Opus plans on a schedule, Haiku (in n8n) handles email replies in real time, and Notion is the shared memory.
 
+![Nudge email workflow in n8n](docs/nudge-n8n-workflow.png)
+
 Write-up: https://claude.ai/artifact/4C8vwB88CB758z93ogUvp6 (tech blog + LinkedIn article tabs)
 
 ## What v1 does
