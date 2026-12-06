@@ -1,0 +1,117 @@
+{
+  "name": "Life coach: error alerts",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "On error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "800d4296-b673-49c0-b457-021007cddc79"
+    },
+    {
+      "parameters": {
+        "sendTo": "abhishek17r@gmail.com",
+        "subject": "={{ 'Coach: a run failed (' + $json.workflow.name + ')' }}",
+        "emailType": "text",
+        "message": "={{ 'The coach hit an error and did not finish.\\n\\nWorkflow: ' + $json.workflow.name + '\\nNode: ' + ($json.execution.lastNodeExecuted || '?') + '\\nError: ' + (($json.execution.error || {}).message || 'unknown') + '\\nTime: ' + $now.setZone('Asia/Kolkata').toFormat('ccc d LLL, HH:mm') + ' IST\\nExecution: ' + ($json.execution.url || '') + '\\n\\nIf this was a reply of yours, it may not have been logged. Re-send it or log it in Notion.\\n\\n[coach]' }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Email me",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        -80
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "tALQIiKto63nTbDE",
+          "name": "Gmail account"
+        }
+      },
+      "id": "60ed7dd5-50d4-4e44-b2e1-d2b5df8b22d1",
+      "webhookId": "6c3625e2-6169-4b6c-84e8-73362141c517"
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "authentication": "oAuth2",
+        "databaseId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "42ea7a44e4348131b538fd6187dc8f79"
+        },
+        "title": "={{ 'Error: ' + $('On error').first().json.workflow.name }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "When|date",
+              "date": "={{ $now.toISO() }}"
+            },
+            {
+              "key": "Result|select",
+              "selectValue": "Error"
+            },
+            {
+              "key": "Error|rich_text",
+              "textContent": "={{ ($('On error').first().json.execution.lastNodeExecuted || '') + ': ' + (($('On error').first().json.execution.error || {}).message || '') }}"
+            },
+            {
+              "key": "Est cost USD|number",
+              "numberValue": 0
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Log error",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        -80
+      ],
+      "credentials": {
+        "notionOAuth2Api": {
+          "id": "ZlRXQXPk3EQZg29e",
+          "name": "Notion account"
+        }
+      },
+      "id": "ffac34c4-44a0-4174-b851-5543eb5b8ae5"
+    }
+  ],
+  "connections": {
+    "On error": {
+      "main": [
+        [
+          {
+            "node": "Email me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email me": {
+      "main": [
+        [
+          {
+            "node": "Log error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  }
+}

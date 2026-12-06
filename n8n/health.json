@@ -1,0 +1,180 @@
+{
+  "name": "Life coach: health data push",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "coach-health",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "name": "Health push",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "coach-health",
+      "id": "56886dd4-6b18-46dd-b33c-8d0d1fc62e29"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst SECRET = '<HEALTH_WEBHOOK_TOKEN>';\nconst w = $('Health push').first().json;\nconst b = w.body || {};\nif ((w.query || {}).token !== SECRET && b.token !== SECRET) return [{ json: { ok: false } }];\n// Missing numbers become 0 (= no data). Shortcuts sends 0 when there are no samples anyway.\nconst num = (v) => { const n = parseFloat(String(v ?? '').replace(/[^0-9.\\-]/g, '')); return Number.isFinite(n) ? Math.round(n * 10) / 10 : 0; };\nconst tz = 'Asia/Kolkata';\nconst date = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(b.date || '')) ? b.date : DateTime.now().setZone(tz).toISODate();\nconst d = DateTime.fromISO(date, { zone: tz });\nconst clean = (s, n) => String(s ?? '').replace(/[\\u0000-\\u001f]/g, ' ').slice(0, n);\nreturn [{ json: { ok: true, date, label: d.toFormat('ccc d LLL'),\n  sleep: num(b.sleep_hours), bedtime: clean(b.bedtime, 20), steps: num(b.steps), kcal: num(b.active_kcal),\n  rhr: num(b.resting_hr), hrv: num(b.hrv), wmin: num(b.workout_minutes), workouts: clean(b.workouts, 500) } }];\n"
+      },
+      "name": "Check and clean",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "id": "17574be7-245c-4903-99e2-ac77675f8b5a"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "h1",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "id": "a631003d-8536-4744-86cc-601caba5e2b2"
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "authentication": "oAuth2",
+        "databaseId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "42ea7a44e434814dbce9d887ec7e6c72"
+        },
+        "title": "={{ $json.label }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Date|date",
+              "date": "={{ $json.date }}"
+            },
+            {
+              "key": "Sleep hours|number",
+              "numberValue": "={{ $json.sleep }}"
+            },
+            {
+              "key": "Bedtime|rich_text",
+              "textContent": "={{ $json.bedtime }}"
+            },
+            {
+              "key": "Steps|number",
+              "numberValue": "={{ $json.steps }}"
+            },
+            {
+              "key": "Active kcal|number",
+              "numberValue": "={{ $json.kcal }}"
+            },
+            {
+              "key": "Resting HR|number",
+              "numberValue": "={{ $json.rhr }}"
+            },
+            {
+              "key": "HRV ms|number",
+              "numberValue": "={{ $json.hrv }}"
+            },
+            {
+              "key": "Workout minutes|number",
+              "numberValue": "={{ $json.wmin }}"
+            },
+            {
+              "key": "Workouts|rich_text",
+              "textContent": "={{ $json.workouts }}"
+            },
+            {
+              "key": "Source|select",
+              "selectValue": "Apple Health"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Save to Notion",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        -60
+      ],
+      "credentials": {
+        "notionOAuth2Api": {
+          "id": "ZlRXQXPk3EQZg29e",
+          "name": "Notion account"
+        }
+      },
+      "id": "79d140ea-bc7f-4dbf-8bee-6de54bca180a"
+    }
+  ],
+  "connections": {
+    "Health push": {
+      "main": [
+        [
+          {
+            "node": "Check and clean",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check and clean": {
+      "main": [
+        [
+          {
+            "node": "Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid": {
+      "main": [
+        [
+          {
+            "node": "Save to Notion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "errorWorkflow": "lKCTxe1FaBowq2kV"
+  }
+}
