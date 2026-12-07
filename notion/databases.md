@@ -22,7 +22,7 @@ Parent page: **Life Coach** (`42ea7a44e43481b999c3fabb4f698c22`)
 | Career pipeline | `42ea7a44e43481f9bbb7cfe8e61eb409` | `collection://42ea7a44-e434-81c3-9cd6-000b45e4f7bd` | Company, Tier, Contact, Role, Stage, Next step, Next date, Source, Last update |
 | Opportunities | `42fa7a44e434814e8634e337cc6ec988` | `collection://42fa7a44-e434-81c5-89b6-000b5b86fa61` | Title, Company, Kind (Job alert/Recruiter/InMail/Application update/Other), Status (New/Shortlisted/Pack ready/Applied/Skipped/Needs reply/Replied), Score, Why, Location, Link, Job ID, Found on, Summary, Draft reply, From, Email ID |
 
-Pages: Resume master `42fa7a44e43481d193a4fa0d3bce2979` (source of truth for applications), Today's workout `42fa7a44e434819aa2d2fb3a4471fb49` (written by the morning run, emailed on gym check-in).
+Pages: Resume library `42fa7a44e43481d193a4fa0d3bce2979` (rules, five lenses: Media/AI/Consumer/B2B/Platform, bullet bank; source of truth for applications), Prep Center (copy) `42fa7a44e43481518808f1ef40547799` (copy of his personal prep workspace: Stories & behavioral, Resumes, Company prep), Today's workout `42fa7a44e434819aa2d2fb3a4471fb49` (written by the morning run, emailed on gym check-in).
 
 ## Life plan
 
