@@ -15,14 +15,14 @@ Write-up: https://claude.ai/artifact/4C8vwB88CB758z93ogUvp6 (tech blog + LinkedI
 | Sunday weekly review + self-review | Claude scheduled task (Opus 5.5) | Sun 09:25 IST |
 | Monthly report | Claude scheduled task (Opus 5.5) | 1st of month, 10:07 IST |
 | Email replies, `Todo:` emails | n8n workflow + Claude Haiku 5.5 | Gmail push via Pub/Sub, seconds |
-| Gym check-in | iPhone Shortcuts "Arrive" automation → n8n health webhook | on arrival at the gym |
+| Gym check-in | iPhone Shortcuts "Arrive" automation → n8n gym workflow (logs the visit, emails the day's workout from the Notion "Today's workout" page; 3:15 pm / Sun 11:00 nudge if no check-in) | on arrival at the gym |
 | Error alerts | n8n error workflow | on any workflow failure |
 
-Email: one thread per day, subject `Nudge: <Day, D Mon>`, opened the night before. Weekly and monthly reports get fresh threads. Every Nudge email ends with `[nudge]`.
+Email: one thread per day, subject `Nudge: <Day, D Mon>`, opened by the morning run with the plan and workout; the night run replies in it with a short wrap-up. Weekly and monthly reports get fresh threads. Every Nudge email ends with `[nudge]`.
 
 ## Repo layout
 
-- `n8n/` — the three live workflows, exported from n8n (no credential secrets; credential references by id only).
+- `n8n/` — the four live workflows (inbound email agent, error alerts, health push, gym check-in), exported from n8n (no credential secrets; credential references by id only).
   - `inbound.json` — Nudge: Gmail push inbound (id `MSgRucHysxzrjeDb`)
   - `error.json` — Nudge: error alerts (id `lKCTxe1FaBowq2kV`)
   - `health.json` — Nudge: health data push (id `sIUFHpun96HYEPf1`)
@@ -53,4 +53,4 @@ Email: one thread per day, subject `Nudge: <Day, D Mon>`, opened the night befor
 
 ## Secrets note
 
-Webhook tokens are replaced with placeholders (`<GMAIL_PUSH_TOKEN>`, `<HEALTH_WEBHOOK_TOKEN>`) in `n8n/*.json`. The live values sit only in n8n. When restoring a workflow, put the real token back in the "Check secret" / "Check and clean" nodes. n8n credentials are referenced by id only; no secrets are exported.
+Webhook tokens are replaced with placeholders (`<GMAIL_PUSH_TOKEN>`, `<HEALTH_WEBHOOK_TOKEN>`, `<GYM_WEBHOOK_TOKEN>`) in `n8n/*.json`. The live values sit only in n8n. When restoring a workflow, put the real token back in the "Check secret" / "Check and clean" / "Check token" nodes. n8n credentials are referenced by id only; no secrets are exported.

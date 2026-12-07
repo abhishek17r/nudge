@@ -1,0 +1,688 @@
+{
+  "name": "Nudge: gym check-in",
+  "nodes": [
+    {
+      "id": "5a018dda-2539-4211-b71c-32e3f5d39e7c",
+      "name": "Arrived at gym",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "coach-gym",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "ffaa9f24-2bb0-43e9-827b-c14505169bcf",
+      "name": "Check token",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const SPLIT = {7:'chest + triceps', 1:'back + biceps', 4:'legs', 5:'shoulders', 6:'optional Cult class'};\nconst w = $('Arrived at gym').first().json;\nif (((w.query||{}).token) !== '<GYM_WEBHOOK_TOKEN>') return [];\nconst t = DateTime.now().setZone('Asia/Kolkata');\nreturn [{ json: { date: t.toISODate(), time: t.toFormat('HH:mm'), split: SPLIT[t.weekday] || 'extra session' } }];"
+      }
+    },
+    {
+      "id": "78ec3ffc-416a-448e-b152-f4c25748553e",
+      "name": "Already logged today",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "notionOAuth2Api": {
+          "id": "ZlRXQXPk3EQZg29e",
+          "name": "Notion account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "getAll",
+        "authentication": "oAuth2",
+        "databaseId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "42ea7a44e43481b7ae5ac4b1233b3001"
+        },
+        "returnAll": true,
+        "filterType": "manual",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "key": "Date|date",
+              "condition": "on_or_after",
+              "date": "={{ $now.setZone('Asia/Kolkata').minus({days:2}).toISODate() }}"
+            },
+            {
+              "key": "Item|select",
+              "condition": "equals",
+              "selectValue": "Gym"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "24aa6e60-7b50-49fd-b52d-3b9b011e113a",
+      "name": "First arrival only",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const dayOf = (j) => { const v = j.property_date; const s = typeof v === 'string' ? v : (v && (v.start || v.date && v.date.start)) || ''; return String(s).slice(0, 10); };\nconst today = $('Check token').first().json.date;\nconst rows = $input.all().map(i => i.json).filter(j => j && j.id && dayOf(j) === today);\nif (rows.some(r => String(r.property_status||'') === 'Done')) return [];\nreturn [{ json: $('Check token').first().json }];"
+      }
+    },
+    {
+      "id": "f2fb0e46-44b2-4257-a5ea-d81c7835863a",
+      "name": "Log gym done",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "notionOAuth2Api": {
+          "id": "ZlRXQXPk3EQZg29e",
+          "name": "Notion account"
+        }
+      },
+      "parameters": {
+        "resource": "databasePage",
+        "authentication": "oAuth2",
+        "databaseId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "42ea7a44e43481b7ae5ac4b1233b3001"
+        },
+        "title": "={{ 'Gym: ' + $json.split }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Date|date",
+              "date": "={{ $json.date }}",
+              "includeTime": false
+            },
+            {
+              "key": "Track|select",
+              "selectValue": "Health"
+            },
+            {
+              "key": "Item|select",
+              "selectValue": "Gym"
+            },
+            {
+              "key": "Status|select",
+              "selectValue": "Done"
+            },
+            {
+              "key": "Note|rich_text",
+              "textContent": "={{ 'Auto check-in: arrived at the gym at ' + $json.time }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e5eb34df-11fb-4214-a3df-c9c965b4093f",
+      "name": "Gym-day check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "15 15 * * 1,4,5"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 11 * * 0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "94c8b3d1-23a7-4fdf-af2e-ae162be345f7",
+      "name": "Today",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const SPLIT = {7:'chest + triceps', 1:'back + biceps', 4:'legs', 5:'shoulders', 6:'optional Cult class'};\nconst t = DateTime.now().setZone('Asia/Kolkata');\nreturn [{ json: { date: t.toISODate(), split: SPLIT[t.weekday], weekend: t.weekday >= 6, day_subject: 'Nudge: ' + t.toFormat('ccc, d LLL') } }];"
+      }
+    },
+    {
+      "id": "4226d7d8-c25e-458d-9a6c-43749c2fbc3d",
+      "name": "Gym logged today?",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        300
+      ],
+      "credentials": {
+        "notionOAuth2Api": {
+          "id": "ZlRXQXPk3EQZg29e",
+          "name": "Notion account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "getAll",
+        "authentication": "oAuth2",
+        "databaseId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "42ea7a44e43481b7ae5ac4b1233b3001"
+        },
+        "returnAll": true,
+        "filterType": "manual",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "key": "Date|date",
+              "condition": "on_or_after",
+              "date": "={{ $now.setZone('Asia/Kolkata').minus({days:2}).toISODate() }}"
+            },
+            {
+              "key": "Item|select",
+              "condition": "equals",
+              "selectValue": "Gym"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3099e6c8-3334-4136-92c1-df64302f6fd2",
+      "name": "Not there yet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const dayOf = (j) => { const v = j.property_date; const s = typeof v === 'string' ? v : (v && (v.start || v.date && v.date.start)) || ''; return String(s).slice(0, 10); };\nconst rows = $input.all().map(i => i.json).filter(j => j && j.id && dayOf(j) === $('Today').first().json.date);\nif (rows.length) return [];\nconst d = $('Today').first().json;\nconst msg = d.weekend\n  ? `Morning workout (${d.split}) isn't logged yet. Still on today? A short session later counts too. If you're skipping, reply \"gym ✗\" and I'll move it.`\n  : `No gym check-in yet for today's ${d.split} session (usual slot about 3:30). Still going? If you're skipping, reply \"gym ✗\" and I'll move it to another day.`;\nreturn [{ json: { ...d, msg } }];"
+      }
+    },
+    {
+      "id": "82f2d366-d85a-4537-91d2-acccbcf8508b",
+      "name": "Find day thread",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        880,
+        300
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "tALQIiKto63nTbDE",
+          "name": "Gmail account"
+        }
+      },
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "getAll",
+        "limit": 1,
+        "simple": true,
+        "filters": {
+          "q": "={{ 'from:abhishek17r@gmail.com newer_than:3d subject:\"' + $json.day_subject + '\"' }}"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ef8f133c-1999-4c42-a563-150b8b3979c9",
+      "name": "Day thread exists",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "g1",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7a3c168c-8761-415f-aaad-a3e34aa2080f",
+      "name": "Nudge in day thread",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1320,
+        220
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "tALQIiKto63nTbDE",
+          "name": "Gmail account"
+        }
+      },
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $json.id }}",
+        "emailType": "text",
+        "message": "={{ $('Not there yet').first().json.msg }}\n\n[nudge]",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "fb050f8e-f5d4-4550-8a55-1420f07f596d",
+      "name": "Start day thread",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1320,
+        380
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "tALQIiKto63nTbDE",
+          "name": "Gmail account"
+        }
+      },
+      "parameters": {
+        "sendTo": "abhishek17r@gmail.com",
+        "subject": "={{ $('Not there yet').first().json.day_subject }}",
+        "emailType": "text",
+        "message": "={{ $('Not there yet').first().json.msg }}\n\n[nudge]",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "5599788d-4027-43e1-bffb-4b1ffba756fb",
+      "name": "Read workout page",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "credentials": {
+        "notionOAuth2Api": {
+          "id": "ZlRXQXPk3EQZg29e",
+          "name": "Notion account"
+        }
+      },
+      "parameters": {
+        "resource": "block",
+        "operation": "getAll",
+        "authentication": "oAuth2",
+        "blockId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "42fa7a44e434819aa2d2fb3a4471fb49"
+        },
+        "returnAll": true,
+        "fetchNestedBlocks": false,
+        "simplifyOutput": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "6fa01cdb-9637-4289-8263-f8cdaebf479b",
+      "name": "Workout message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const txt = (j) => { if (typeof j.content === 'string') return j.content; const b = j[j.type] || {}; return (b.rich_text || b.text || []).map(t => t.plain_text || (t.text && t.text.content) || '').join(''); };\nconst lines = $input.all().map(i => i.json).filter(j => j && j.type).map(j => (j.type === 'bulleted_list_item' ? '- ' : '') + txt(j)).flatMap(s => s.split('\\n')).filter(s => s.trim());\nconst g = $('Check token').first().json;\nconst t = DateTime.now().setZone('Asia/Kolkata');\nconst dateLine = lines.find(l => /^Date:/.test(l)) || '';\nconst fresh = dateLine.includes(g.date);\nconst plan = lines.join('\\n').replace(/Date:\\s*\\d{4}-\\d{2}-\\d{2}\\s*/, '').trim();\nconst msg = fresh && plan\n  ? 'You\\'re in at ' + g.time + '. Logged. Here\\'s today:\\n\\n' + plan\n  : 'You\\'re in at ' + g.time + '. Logged it. I don\\'t have a fresh plan for today, so go with ' + g.split + ': 5–6 exercises, 3 sets each, first lift heavy (3×5), the rest 3×8–12. Send me your top sets after.';\nreturn [{ json: { msg, day_subject: 'Nudge: ' + t.toFormat('ccc, d LLL') } }];"
+      }
+    },
+    {
+      "id": "490bd2e6-10ba-4041-a8f0-d1acb721c8ea",
+      "name": "Find today thread",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1540,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "tALQIiKto63nTbDE",
+          "name": "Gmail account"
+        }
+      },
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "getAll",
+        "limit": 1,
+        "simple": true,
+        "filters": {
+          "q": "={{ 'from:abhishek17r@gmail.com newer_than:2d subject:\"' + $json.day_subject + '\"' }}"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "be01f721-b6bd-46e7-8816-760ff99fead2",
+      "name": "Today thread exists",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "w1",
+              "leftValue": "={{ $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3b20ff89-86f5-4799-942b-28c68d8b47a9",
+      "name": "Workout in day thread",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1980,
+        -80
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "tALQIiKto63nTbDE",
+          "name": "Gmail account"
+        }
+      },
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $json.id }}",
+        "emailType": "text",
+        "message": "={{ $('Workout message').first().json.msg }}\n\n[nudge]",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "8324db6d-80bc-4e10-80e2-b1da911956a4",
+      "name": "Workout new thread",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1980,
+        80
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "tALQIiKto63nTbDE",
+          "name": "Gmail account"
+        }
+      },
+      "parameters": {
+        "sendTo": "abhishek17r@gmail.com",
+        "subject": "={{ $('Workout message').first().json.day_subject }}",
+        "emailType": "text",
+        "message": "={{ $('Workout message').first().json.msg }}\n\n[nudge]",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Arrived at gym": {
+      "main": [
+        [
+          {
+            "node": "Check token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check token": {
+      "main": [
+        [
+          {
+            "node": "Already logged today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already logged today": {
+      "main": [
+        [
+          {
+            "node": "First arrival only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "First arrival only": {
+      "main": [
+        [
+          {
+            "node": "Log gym done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gym-day check": {
+      "main": [
+        [
+          {
+            "node": "Today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Today": {
+      "main": [
+        [
+          {
+            "node": "Gym logged today?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gym logged today?": {
+      "main": [
+        [
+          {
+            "node": "Not there yet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Not there yet": {
+      "main": [
+        [
+          {
+            "node": "Find day thread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find day thread": {
+      "main": [
+        [
+          {
+            "node": "Day thread exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Day thread exists": {
+      "main": [
+        [
+          {
+            "node": "Nudge in day thread",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Start day thread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log gym done": {
+      "main": [
+        [
+          {
+            "node": "Read workout page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read workout page": {
+      "main": [
+        [
+          {
+            "node": "Workout message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workout message": {
+      "main": [
+        [
+          {
+            "node": "Find today thread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find today thread": {
+      "main": [
+        [
+          {
+            "node": "Today thread exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Today thread exists": {
+      "main": [
+        [
+          {
+            "node": "Workout in day thread",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Workout new thread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata",
+    "errorWorkflow": "lKCTxe1FaBowq2kV"
+  }
+}
