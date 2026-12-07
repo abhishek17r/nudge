@@ -24,7 +24,7 @@ Email: one thread per day, subject `Nudge: <Day, D Mon>`, opened by the morning 
 
 ## Repo layout
 
-- `n8n/` — the four live workflows (inbound email agent, error alerts, health push, gym check-in), exported from n8n (no credential secrets; credential references by id only).
+- `n8n/` — the five live workflows (inbound email agent, error alerts, health push, gym check-in, LinkedIn inbox), exported from n8n (no credential secrets; credential references by id only).
   - `inbound.json` — Nudge: Gmail push inbound (id `MSgRucHysxzrjeDb`)
   - `error.json` — Nudge: error alerts (id `lKCTxe1FaBowq2kV`)
   - `health.json` — Nudge: health data push (id `sIUFHpun96HYEPf1`)
