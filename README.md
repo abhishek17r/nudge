@@ -16,6 +16,8 @@ Write-up: https://claude.ai/artifact/4C8vwB88CB758z93ogUvp6 (tech blog + LinkedI
 | Monthly report | Claude scheduled task (Opus 5.5) | 1st of month, 10:07 IST |
 | Email replies, `Todo:` emails | n8n workflow + Claude Haiku 5.5 | Gmail push via Pub/Sub, seconds |
 | Gym check-in | iPhone Shortcuts "Arrive" automation → n8n gym workflow (logs the visit, emails the day's workout from the Notion "Today's workout" page; 3:15 pm / Sun 11:00 nudge if no check-in) | on arrival at the gym |
+| LinkedIn inbox (abhishek0288r) | n8n workflow (rules + Claude Haiku 5.5) | every 10 min: job alerts parsed into Opportunities; recruiter/InMail/application emails summarised, posted to the day thread with a draft reply (and a Gmail draft for real email senders) |
+| Evening job digest + application packs | Claude scheduled task (Opus 5.5) | 19:37 IST daily |
 | Error alerts | n8n error workflow | on any workflow failure |
 
 Email: one thread per day, subject `Nudge: <Day, D Mon>`, opened by the morning run with the plan and workout; the night run replies in it with a short wrap-up. Weekly and monthly reports get fresh threads. Every Nudge email ends with `[nudge]`.
