@@ -21,6 +21,12 @@ In build order. Email is the only channel to Abhishek until the PWA exists.
 15. Accountability buddy weekly scorecard (optional; only with his go-ahead)
 16. Nudge PWA (Home Screen web app with web push) — replaces email for in-the-moment nudges
 
+## Vision (added 8 Dec)
+23. North star: expert in every vertical, smarter with use, then a proactive personal assistant that guides day-to-day and long-term plans and executes tasks
+24. Expert playbook per vertical (workout, career, routines, new ones): one Notion page + skill each, loaded by every run
+25. Learning loop: log every recommendation with its outcome; weekly review updates playbooks, Memory, Coach brain; periodic evals of past advice vs results
+26. Proactive execution with trust tiers: safe actions alone, reversible ones after one ask, always ask before sending, paying, applying or anything irreversible; tiers widen with track record
+
 ## Open decisions
 - Action links in emails ([Done], 👍/👎): undecided
 - Needed to start: car Bluetooth name or CarPlay, social apps list, focus hours
