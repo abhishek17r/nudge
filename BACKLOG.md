@@ -1,5 +1,7 @@
 # Nudge backlog
 
+Live tracker: https://claude.ai/artifact/58qUT6g34B7tFmN8W8A9vG (this file is a snapshot of 8 Dec).
+
 In build order. Email is the only channel to Abhishek until the PWA exists.
 
 1. Event receiver in n8n (one webhook, any event) + Notion "Events" and "Event types" lists
