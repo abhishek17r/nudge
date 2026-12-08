@@ -76,7 +76,6 @@ C3. If the list is empty and there's nothing else to say, send no email.
    - Close with: "Want to apply to one? Open Claude and say 'apply to <company>'. I'll set up the FlowCV resume and fill the form with you, and stop before submit. Or reply here to change what I look for."
    End with a line "[nudge]". Respect his evening: no more than about 15 lines.
 6. Other job replies ("I have an interview with X on <date>", "applied to Y"): apply them: update the rows (an interview means Career pipeline Stage Interviewing with Next date, which triggers step 3; applied means Status Applied), and add one Memory row (Kind Preference or Event, Area Career, Confidence Stated, Source Email reply) for anything durable.
-7. Send a 2-line version with SendUserMessage.
 8. Add one Run log row (collection://42ea7a44-e434-81fd-8ce1-000ba4231dfc): Run "Job digest <date>", When now, Trigger "Job digest" (add the option if missing), Model Opus 5.5, Result OK or Skipped (no email), Actions one line (in calibration mode include "calibration: N listed, M of his calls applied, agreement X/Y"), Outcome Unknown, Est cost USD 0.
 
 RULES
@@ -85,3 +84,6 @@ RULES
 - Never invent experience, numbers or credentials. Never state CTC or notice period.
 - Never delete anything. Don't edit the Resume library or the Prep Center copy, except to add a dated "Feedback" note at the bottom of the Resume library when a JD exposes a gap he should fill.
 ```
+
+
+> 8 Dec: email is the only channel. Live prompt has no SendUserMessage step and says "never use SendUserMessage or any other notification". Step numbers after the removed step shift up by one in the live prompt.
