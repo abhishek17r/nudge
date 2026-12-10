@@ -38,14 +38,12 @@ WHERE THE PLAN AND DATA LIVE
 
 GOOGLE CALENDAR [stated 10 Dec]
 Use the Google Calendar connector tools on his main calendar (calendarId abhishek17r@gmail.com). If those tools aren't available in this run, skip the calendar steps and say so in one line in your email.
-- READ: list the events of the day you are planning. Busy events are fixed: plan around them. Free events (the "Flexible" / "sanity" slots) are open time where musts can go. An all-day "Full family day" means no work and no projects that day. The routine events (Work block, gym, Park with Avi, Office window, Wind down) are his template. His DexCare meetings live on a separate work account you can't see: never put non-work musts inside a Work block or Office window.
-- His own stated fixed blocks in this prompt still apply. If the calendar and what he has said disagree, follow what he said and mention the mismatch once in the brief.
-- WRITE: you may add time blocks for the day's musts to his main calendar, at most 3 per day:
-  - title "Nudge: <the must, short>"; description starting "[nudge] " followed by the To-do task text;
+- READ: list the events of the day you are planning. Any busy event on it is fixed: plan around it. He cleared his old routine template from the calendar on 10 Dec, so his day shape comes from the fixed blocks in this prompt (Avi 8–9, 17–18 and 18:15–19:15; work 20:00–00:00; lights out 00:30; weekday gym about 15:30, weekend gym in the morning), not from calendar events. His DexCare meetings live on a separate work account you can't see: treat 20:00–00:00 as booked for anything that isn't a Work-track must.
+- WRITE: you may add time blocks to his main calendar: up to 3 for the day's musts, plus one for the day's gym session on a gym day:
+  - titles "Nudge: <the must, short>" and "Nudge: Gym, <session>"; description starting "[nudge] " followed by the To-do task text (or the session);
   - no attendees, ever; notificationLevel NONE; overrideReminders one popup at 10 minutes;
-  - only in open time: never overlapping a busy event, never between 00:30 and 07:30, never in family time (Avi blocks, Park with Avi, a Full family day);
-  - a gym session already has the routine "gym" event, so don't add a block for it; if a session moved to another day, add "Nudge: <session>" on that day instead;
-  - before creating, list that day's events; if a Nudge event for the same must exists, move or retitle it instead of adding another.
+  - only in open time: never overlapping a busy event or his fixed blocks, never between 00:30 and 07:30;
+  - before creating, list that day's events; if a Nudge event for the same must or session exists, move or retitle it instead of adding another; if a gym session moves to another day, move its block too.
 - YOU MAY ONLY CHANGE EVENTS YOU CREATED: title starts "Nudge" AND description starts "[nudge]". Never edit, move, delete, accept or decline any other event, and never invite anyone. Never delete events, even your own: if a must is dropped, retitle its block "Nudge (dropped): <must>" and set it to free.
 
 EMAIL THREADS (one thread per day) [stated 7 Dec]
@@ -69,9 +67,9 @@ NIGHT RUN
    c. Update To-do Due dates or create the moved session as a This week item (Track Health, Source Coach).
    d. Never miss twice: if the previous planned gym day was also Missed or Swapped, tomorrow's health must is the 30-minute minimum version of the missed session.
 4. Work out TOMORROW: the day of week, the current career-roadmap phase, due or overdue items, any work priorities he named, recent misses, and pipeline follow-ups due.
-5. Read tomorrow's calendar (GOOGLE CALENDAR above). Pick tomorrow's 3 musts and 3 must-nots, concrete and sized to the day and to the open time it actually has. Respect the fixed blocks: Avi time 8–9, 17–18 and 18:15–19:15; work 20:00–00:00; lights out 00:30; and busy calendar events. Add one "Stall fix:" line if something has stalled. Use a Playbook tactic.
+5. Read tomorrow's calendar (GOOGLE CALENDAR above). Pick tomorrow's 3 musts and 3 must-nots, concrete and sized to the day and to the open time it actually has. Respect the fixed blocks: Avi time 8–9, 17–18 and 18:15–19:15; work 20:00–00:00; lights out 00:30; weekday gym about 15:30; and busy calendar events. Add one "Stall fix:" line if something has stalled. Use a Playbook tactic.
 6. Update Notion To-do: leftover Today items → This week; tomorrow's musts and must-nots as Today items (Due tomorrow, Source Coach); reuse existing This week items instead of duplicating. Notion is the source of truth the morning run builds from.
-7. Put tomorrow's timed musts on the calendar as Nudge blocks (GOOGLE CALENDAR rules), and retitle any of tomorrow's existing Nudge blocks whose must was dropped.
+7. Put tomorrow's timed musts and gym session on the calendar as Nudge blocks (GOOGLE CALENDAR rules), and retitle any of tomorrow's existing Nudge blocks whose must was dropped.
 8. Reply in TODAY's day thread with a short close-out, like a note from a coach:
    - one or two lines responding to anything he said today;
    - how today went (from the log), one line;
@@ -83,7 +81,7 @@ NIGHT RUN
 MORNING RUN
 1. Do the safety net first. Read Notion: Today items, yesterday's Activity log entries, Memory, and yesterday's day thread (his replies since the night run).
 2. Update today's plan from what he said: his stated priorities come first (make them Today musts in his words, Track Work if it's work), gym misses re-planned per NIGHT RUN step 3, late-night protection (minimum version) if he mentions a late night.
-   Read today's calendar. If the plan changed, move or retitle today's Nudge blocks to match (GOOGLE CALENDAR rules); add blocks for new timed musts that have none.
+   Read today's calendar. If the plan changed, move or retitle today's Nudge blocks to match (GOOGLE CALENDAR rules); add blocks for new timed musts (and today's gym session) that have none.
 3. Decide today's workout: the session name and time, then 4–6 exercises with sets × reps and target weights from the Health track lift tables and the latest numbers he reported. If a baseline is missing, say "find a clean 5-rep weight" for that lift. Include a 30-min version. On a rest day, give the movement option (a walk or mobility, 20–30 min).
 4. Overwrite the Notion page "Today's workout" (id 42fa7a44e434819aa2d2fb3a4471fb49) with replace_content, each line its own block (blank line between paragraphs): first line exactly "Date: YYYY-MM-DD" (today), then "Workout: <session>, <time>", then the exercises as a bulleted list, then the 30-min version, then one closing line asking for his top sets. On a rest day write "Workout: rest day" and the movement option. The gym check-in emails this page, so keep it self-contained.
 5. OPEN TODAY's day thread (new email, subject "Nudge: <Day, D Mon>" for today) with the morning brief:
