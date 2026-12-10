@@ -28,6 +28,7 @@ const DB = {
   health: '42ea7a44e434814dbce9d887ec7e6c72',
   pipeline: '42ea7a44e43481f9bbb7cfe8e61eb409',
   runlog: '42ea7a44e4348131b538fd6187dc8f79',
+  costlog: '432a7a44e434814ea4e6fb2b536bbebb',
 };
 const COACH_BRAIN_PAGE = '42ea7a44e4348156a91fcbd3b13a75c5';
 
@@ -43,7 +44,9 @@ function setup() {
   notion_('get', '/pages/' + COACH_BRAIN_PAGE); // fails clearly if the integration can't see Life Coach
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'pollInbox').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('pollInbox').timeBased().everyMinutes(5).create();
-  Logger.log('Setup OK. pollInbox runs every 5 minutes.');
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'dailyCostLog').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('dailyCostLog').timeBased().atHour(23).nearMinute(50).everyDays(1).inTimezone(TZ).create();
+  Logger.log('Setup OK. pollInbox runs every 5 minutes; dailyCostLog around 23:50.');
 }
 
 /* ---------------- main loop ---------------- */
@@ -109,7 +112,7 @@ function handleMessage_(id) {
     else if (send === 'day') replyInDayThread_(reply);
 
     logRun_({ title: trigger + ': ' + subject.slice(0, 80), trigger, result: 'OK',
-      actions: (parsed.log || '').slice(0, 1800) + ' | sent: ' + send, tactic: parsed.tactic, cost: run.cost, gmailId: id });
+      actions: (parsed.log || '').slice(0, 1800) + ' | sent: ' + send, tactic: parsed.tactic, cost: run.cost, tin: run.tin, tout: run.tout, gmailId: id });
   } catch (err) {
     if (kind === 'reply') {
       // Leave it for the scheduled runs' safety net, and tell him.
@@ -176,7 +179,7 @@ function runAgent_(system, user) {
       return { type: 'tool_result', tool_use_id: u.id, content: out, is_error: isErr };
     }) });
   }
-  return { text, cost: Math.round((tin * pin + tout * pout) / 1e6 * 10000) / 10000 };
+  return { text, tin, tout, cost: Math.round((tin * pin + tout * pout) / 1e6 * 10000) / 10000 };
 }
 
 const sel = (d) => ({ type: 'string', description: d });
@@ -316,12 +319,43 @@ function monthSpend_() {
 function logRun_(o) {
   const props = { Run: title(o.title), When: { date: { start: new Date().toISOString() } }, Trigger: select(o.trigger), Model: select('Haiku 5.5'),
     Result: select(o.result), Actions: text(o.actions), Outcome: select('Unknown'), 'Est cost USD': { number: o.cost || 0 }, 'Gmail id': text(o.gmailId) };
+  if (o.tin != null) { props['Tokens in'] = { number: o.tin }; props['Tokens out'] = { number: o.tout || 0 }; }
   if (o.tactic) props['Tactic used'] = text(o.tactic);
   if (o.error) props.Error = text(o.error);
   try { create_(DB.runlog, props); }
   catch (e) { // Tactic used / Error may be selects; retry without them
     delete props['Tactic used']; delete props.Error; create_(DB.runlog, props);
   }
+}
+
+/* ---------------- cost log ---------------- */
+
+/**
+ * Daily (about 23:50 IST, also safe to run by hand): writes today's Claude usage into the Cost log.
+ * Haiku runs, tokens and USD come from today's Run log rows; Opus runs = today's scheduled-run rows.
+ * n8n columns are filled separately (n8n's API is off on the trial), so they're left as they are.
+ */
+function dailyCostLog(dayStr) {
+  const day = typeof dayStr === 'string' ? dayStr : today_();
+  const next = fmt_(new Date(new Date(day + 'T12:00:00+05:30').getTime() + 864e5), 'yyyy-MM-dd');
+  const rows = query_(DB.runlog, { and: [
+    { property: 'When', date: { on_or_after: day + 'T00:00:00+05:30' } },
+    { property: 'When', date: { before: next + 'T00:00:00+05:30' } }] });
+  const haiku = rows.filter(r => r.Model === 'Haiku 5.5');
+  const opus = rows.filter(r => r.Model === 'Opus 5.5' && API_TRIGGERS.indexOf(r.Trigger) < 0);
+  const sum = (a, k) => a.reduce((x, r) => x + (Number(r[k]) || 0), 0);
+  const props = {
+    'Haiku runs': { number: haiku.length },
+    'Haiku tokens in': { number: sum(haiku, 'Tokens in') },
+    'Haiku tokens out': { number: sum(haiku, 'Tokens out') },
+    'Haiku USD': { number: Math.round(sum(haiku, 'Est cost USD') * 10000) / 10000 },
+    'Opus runs': { number: opus.length },
+  };
+  const existing = query_(DB.costlog, { property: 'Date', date: { equals: day } });
+  if (existing.length) update_(existing[0].id, props);
+  else create_(DB.costlog, Object.assign({ Day: title(fmt_(new Date(day + 'T12:00:00+05:30'), 'EEE d MMM')),
+    Date: date(day), 'n8n source': select('Pending') }, props));
+  Logger.log('Cost log ' + day + ': ' + JSON.stringify(props));
 }
 
 /* ---------------- helpers ---------------- */
