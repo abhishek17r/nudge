@@ -117,3 +117,6 @@ He wants the fewest actions. The server does the rest: wake time = time the post
 
 - Morning (Alarm: Wake-Up is stopped): Find Health Samples Sleep Analysis (not In Bed, not Awake, last 1 day) → Get Details Duration → Calculate Statistics Sum; Find HRV (last 12 h) → Calculate Statistics Average; Find Resting Heart Rate (last 1 day) → Calculate Statistics Average; Get Contents of URL `...&kind=morning&sleep_hours=&hrv=&resting_hr=`.
 - Night: existing steps Shortcut unchanged; optional Find Active Energy (today) → Sum → `&active_kcal=`.
+
+## Final scope (10 Dec, his call)
+Dropped: deep/REM sleep, bedtime, VO2 max, lights-out. Kept: sleep hours, HRV, resting HR, breathing rate, wake time (post time), steps, active kcal (optional), exercise minutes, workouts (type + minutes). workout_minutes > 400 is treated as seconds.
