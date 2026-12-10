@@ -1,6 +1,6 @@
 # Health workflow v2: one row per day (upsert), watch + phone fields
 
-Status: written 10 Dec, NOT applied yet (needs the browser on his computer).
+Status: applied and live 10 Dec (Notion credential allowed for api.notion.com only in HTTP Request nodes). Tested: dry runs for morning and night; real create on 10 Dec (placeholder steps=1, overwritten by the 11:30 pm post). Charger (lights_out) automation skipped for now.
 Workflow: "Nudge: health data push" (id sIUFHpun96HYEPf1), webhook path `coach-health`.
 
 New node chain:
