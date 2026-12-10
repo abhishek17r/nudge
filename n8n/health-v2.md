@@ -54,7 +54,7 @@ if (kind === 'morning') {
   const asleep = hours(p.sleep_hours);
   Object.assign(f, { 'Sleep hours': asleep, 'In bed hours': hours(p.inbed_hours), 'Deep min': mins(p.deep), 'REM min': mins(p.rem),
     'HRV ms': num(p.hrv), 'Resting HR': num(p.resting_hr), 'Resp rate': num(p.resp_rate) });
-  if (asleep) Object.assign(f, { 'Bedtime': hhmm(p.bedtime), 'Wake time': hhmm(p.wake) || hhmm(p.phone_wake), 'Sleep source': 'Watch' });
+  if (asleep) Object.assign(f, { 'Bedtime': hhmm(p.bedtime), 'Wake time': hhmm(p.wake) || hhmm(p.phone_wake) || now.toFormat('HH:mm'), 'Sleep source': 'Watch' });
   else f['Phone wake'] = hhmm(p.phone_wake) || now.toFormat('HH:mm');
 } else if (kind === 'night') {
   Object.assign(f, { 'Steps': num(p.steps), 'Active kcal': num(p.active_kcal), 'Exercise min': num(p.exercise_min),
@@ -110,3 +110,10 @@ return [{ json: { exists: !!page, pageId: page?.id || null, body: page ? { prope
 - Create: POST `https://api.notion.com/v1/pages`, JSON body `{{ JSON.stringify($json.body) }}`
 
 Same workflow run count as today: one run per Shortcut post (3 a day max).
+
+## Minimal Shortcuts (10 Dec)
+
+He wants the fewest actions. The server does the rest: wake time = time the post arrives (alarm stopped), durations auto-converted to hours, kind=night inferred when steps are present.
+
+- Morning (Alarm: Wake-Up is stopped): Find Health Samples Sleep Analysis (not In Bed, not Awake, last 1 day) → Get Details Duration → Calculate Statistics Sum; Find HRV (last 12 h) → Calculate Statistics Average; Find Resting Heart Rate (last 1 day) → Calculate Statistics Average; Get Contents of URL `...&kind=morning&sleep_hours=&hrv=&resting_hr=`.
+- Night: existing steps Shortcut unchanged; optional Find Active Energy (today) → Sum → `&active_kcal=`.
