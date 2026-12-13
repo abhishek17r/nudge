@@ -383,7 +383,11 @@ function setupEvents() {
 
 function keyOk_(e) {
   const k = PropertiesService.getScriptProperties().getProperty('EVENT_KEY');
-  return !!k && !!e && !!e.parameter && e.parameter.key === k;
+  const got = String((e && e.parameter && e.parameter.key) || '').replace(/\s+/g, '');
+  const ok = !!k && got === k;
+  if (!ok) console.log('key rejected: present=' + !!got + ' len=' + got.length + ' expectedLen=' + (k ? k.length : 0) +
+    ' prefixMatch=' + (!!k && got.length >= 4 && k.indexOf(got.slice(0, 4)) === 0));
+  return ok;
 }
 
 function out_(o) {
@@ -395,6 +399,7 @@ function doPost(e) {
   if (!keyOk_(e)) return out_({ ok: false });
   let body = {};
   try { body = JSON.parse((e.postData && e.postData.contents) || '{}'); } catch (x) { body = {}; }
+  console.log('doPost: type=' + ((e.postData && e.postData.type) || '') + ' fields=' + Object.keys(body).join(',') + ' event=' + String(body.event || body.kind || '').slice(0, 20));
   let kind = String(body.kind || body.event || e.parameter.kind || '').toLowerCase().trim();
   let value = String(body.value || body.text || e.parameter.value || '').trim().slice(0, 1900);
   if (kind.indexOf('note:') === 0) { value = String(body.event || body.kind).slice(5).trim().slice(0, 1900); kind = 'note'; }
