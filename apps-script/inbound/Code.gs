@@ -18,7 +18,7 @@ const LABEL_DONE = 'coach-processed';
 const QUERY = '-label:coach-processed newer_than:2d ((label:coach-inbox from:' + ME +
   ' (subject:"Re: Coach" OR subject:"Re: Nudge" OR subject:Todo)) OR label:coach-inbox-cult OR label:coach-inbox-linkedin)';
 const BUDGET = 15, SHORT_AT = 12;
-const API_TRIGGERS = ['Email reply', 'Cult event', 'LinkedIn event', 'AMP action'];
+const API_TRIGGERS = ['Email reply', 'Cult event', 'LinkedIn event', 'AMP action', 'Tell Nudge'];
 
 const DB = {
   todo: '42ea7a44e4348199bd20c61fbcad2687',
@@ -29,6 +29,7 @@ const DB = {
   pipeline: '42ea7a44e43481f9bbb7cfe8e61eb409',
   runlog: '42ea7a44e4348131b538fd6187dc8f79',
   costlog: '432a7a44e434814ea4e6fb2b536bbebb',
+  events: '435a7a44e434818b8d06c6ec640cebfb',
 };
 const COACH_BRAIN_PAGE = '42ea7a44e4348156a91fcbd3b13a75c5';
 
@@ -356,6 +357,220 @@ function dailyCostLog(dayStr) {
   else create_(DB.costlog, Object.assign({ Day: title(fmt_(new Date(day + 'T12:00:00+05:30'), 'EEE d MMM')),
     Date: date(day), 'n8n source': select('Pending') }, props));
   Logger.log('Cost log ' + day + ': ' + JSON.stringify(props));
+  try { const sd = socialRollup_(day); if (sd) Logger.log('Social ' + day + ': ' + sd); } catch (e) { Logger.log('Social rollup failed: ' + e); }
+}
+
+/* ---------------- phone endpoint (web app) ---------------- */
+/*
+ * Deploy > New deployment > Web app: Execute as Me, Who has access: Anyone.
+ * Every request must carry ?key=<EVENT_KEY> (script property, made by setupEvents(), never logged).
+ *   POST {event|kind: drive_start|drive_end|office_in|office_out, value?}  -> one row in the Notion Events table
+ *   POST {event: "instagram open" | "x close" ...}                   -> social log, rolled into Health data at night
+ *   POST {event: "morning"|"night", ...health lists}                -> today's Health data row (from the watch Shortcuts)
+ *   POST {event: "drive_start"}                                      -> Events row, and returns the car brief as text
+ *   POST {event: "note: <dictated text>"} or {kind: note, value: ...}                     -> Events row + Haiku reply in today's day thread
+ *   GET  ?kind=brief                                                  -> plain text for the car: today's plan (before 2 pm) or the evening recap
+ */
+const EVENT_KINDS = ['drive_start', 'drive_end', 'office_in', 'office_out'];
+
+/** Run once from the editor: creates the endpoint key and checks the Events table. */
+function setupEvents() {
+  const p = PropertiesService.getScriptProperties();
+  if (!p.getProperty('EVENT_KEY')) p.setProperty('EVENT_KEY', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 8));
+  notion_('get', '/databases/' + DB.events);
+  Logger.log('Events endpoint ready. Key is in Script properties (EVENT_KEY).');
+}
+
+function keyOk_(e) {
+  const k = PropertiesService.getScriptProperties().getProperty('EVENT_KEY');
+  return !!k && !!e && !!e.parameter && e.parameter.key === k;
+}
+
+function out_(o) {
+  if (typeof o === 'string') return ContentService.createTextOutput(o).setMimeType(ContentService.MimeType.TEXT);
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  if (!keyOk_(e)) return out_({ ok: false });
+  let body = {};
+  try { body = JSON.parse((e.postData && e.postData.contents) || '{}'); } catch (x) { body = {}; }
+  let kind = String(body.kind || body.event || e.parameter.kind || '').toLowerCase().trim();
+  let value = String(body.value || body.text || e.parameter.value || '').trim().slice(0, 1900);
+  if (kind.indexOf('note:') === 0) { value = String(body.event || body.kind).slice(5).trim().slice(0, 1900); kind = 'note'; }
+  if (kind === 'morning' || kind === 'night') return out_(healthUpsert_(kind, body));
+  const social = kind.match(/^(instagram|x|twitter)[ _](open|opened|close|closed)$/);
+  if (social) { logSocial_(social[1] === 'twitter' ? 'x' : social[1], social[2].indexOf('open') === 0 ? 'open' : 'close'); return out_({ ok: true }); }
+  if (kind === 'note') {
+    if (!value) return out_({ ok: false, error: 'empty note' });
+    logEvent_('note', value);
+    handleNote_(value);
+    return out_({ ok: true });
+  }
+  if (EVENT_KINDS.indexOf(kind) < 0) return out_({ ok: false, error: 'unknown kind' });
+  logEvent_(kind, value);
+  if (kind === 'drive_start') return out_(carBrief_()); // the car Shortcut reads this aloud
+  return out_({ ok: true });
+}
+
+function doGet(e) {
+  if (!keyOk_(e)) return out_('');
+  if (String(e.parameter.kind || 'brief') === 'brief') return out_(carBrief_());
+  return out_('');
+}
+
+/**
+ * Health posts from the Nudge Morning / Nudge Night Shortcuts (moved here from n8n on 13 Dec).
+ * Fields arrive as one value per line: sleep_values + sleep_durations, hrv, resting_hr, resp_rate (morning);
+ * steps, active_kcal, exercise_min (night). One Health data row per day (Date = the morning he woke).
+ */
+function healthUpsert_(kind, b) {
+  const L = (v) => Array.isArray(v) ? v.map(String) : (v == null ? [] : String(v).split(/\r?\n+/).map(x => x.trim()).filter(Boolean));
+  const n0 = (x) => { const n = parseFloat(String(x).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : null; };
+  const secs = (x) => { x = String(x).trim(); let m;
+    if ((m = x.match(/^(\d+):(\d{2}):(\d{2})/))) return +m[1] * 3600 + +m[2] * 60 + +m[3];
+    if ((m = x.match(/^(\d+):(\d{2})$/))) return +m[1] * 60 + +m[2];
+    const hh = x.match(/(\d+(?:\.\d+)?)\s*h/i), mi = x.match(/(\d+(?:\.\d+)?)\s*m(?!s)/i), se = x.match(/(\d+(?:\.\d+)?)\s*s/i);
+    if (hh || mi || se) return (hh ? +hh[1] * 3600 : 0) + (mi ? +mi[1] * 60 : 0) + (se ? +se[1] : 0);
+    const n = n0(x); return n == null ? 0 : n; };
+  const nums = (v) => L(v).map(n0).filter(x => x != null && x > 0);
+  const sum = (v) => { const a = nums(v); return a.length ? Math.round(a.reduce((x, y) => x + y, 0)) : null; };
+  const avg = (v) => { const a = nums(v); return a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10 : null; };
+  const r1 = (x) => Math.round(x * 100) / 100;
+  const now = new Date(); const day = today_();
+  const f = {};
+  if (kind === 'morning') {
+    const vals = L(b.sleep_values), durs = L(b.sleep_durations).map(secs);
+    let asleep = 0, inbed = 0, awake = 0, deep = 0, rem = 0;
+    vals.forEach((v, i) => { const d = durs[i] || 0, k = v.toLowerCase();
+      if (k.indexOf('awake') >= 0) awake += d; else if (k.indexOf('bed') >= 0) inbed += d;
+      else { asleep += d; if (k.indexOf('deep') >= 0) deep += d; if (k.indexOf('rem') >= 0) rem += d; } });
+    if (asleep > 0) {
+      f['Sleep hours'] = { number: r1(asleep / 3600) }; f['In bed hours'] = { number: r1((inbed || asleep + awake) / 3600) };
+      if (deep) f['Deep min'] = { number: Math.round(deep / 60) }; if (rem) f['REM min'] = { number: Math.round(rem / 60) };
+      f['Sleep source'] = select('Watch');
+    }
+    const hrv = avg(b.hrv), rr = avg(b.resp_rate), rhr = nums(b.resting_hr)[0];
+    if (hrv) f['HRV ms'] = { number: hrv }; if (rr) f['Resp rate'] = { number: rr }; if (rhr) f['Resting HR'] = { number: rhr };
+    f['Wake time'] = text(fmt_(now, 'HH:mm'));
+  } else {
+    const st = sum(b.steps), kc = sum(b.active_kcal), ex = sum(b.exercise_min);
+    if (st) f['Steps'] = { number: st }; if (kc) f['Active kcal'] = { number: kc }; if (ex != null) f['Exercise min'] = { number: ex };
+  }
+  if (b.dry === '1' || b.dry === true) return { ok: true, dry: true, day, fields: f };
+  const rows = query_(DB.health, { property: 'Date', date: { equals: day } }).filter(r => !/test/i.test(r.Day || ''));
+  if (rows.length) {
+    if (kind === 'morning' && !f['Sleep source'] && rows[0]['Sleep source'] !== 'Watch') f['Sleep source'] = select('Phone');
+    update_(rows[0].id, f);
+  } else {
+    if (kind === 'morning' && !f['Sleep source']) f['Sleep source'] = select('Phone');
+    create_(DB.health, Object.assign({ Day: title(fmt_(now, 'EEE d MMM')), Date: date(day), Source: select('Apple Health') }, f));
+  }
+  return { ok: true, day, kind, saved: Object.keys(f) };
+}
+
+/** Social app opens/closes are kept in a script property per day and rolled up at night (no Notion row each time). */
+function logSocial_(app, action) {
+  const lock = LockService.getScriptLock(); lock.waitLock(5000);
+  try {
+    const p = PropertiesService.getScriptProperties(); const k = 'SOCIAL_' + today_();
+    const prev = p.getProperty(k) || '';
+    if (prev.length < 8500) p.setProperty(k, prev + fmt_(new Date(), 'HH:mm:ss') + ' ' + app + ' ' + action + '\n');
+  } finally { lock.releaseLock(); }
+}
+
+/** Opens and minutes per app for a day, written to that day's Health data row. Called by dailyCostLog. */
+function socialRollup_(day) {
+  const p = PropertiesService.getScriptProperties(); const k = 'SOCIAL_' + day;
+  const raw = p.getProperty(k); if (!raw) return null;
+  const secs = (t) => { const a = t.split(':').map(Number); return a[0] * 3600 + a[1] * 60 + (a[2] || 0); };
+  const stats = {}; const openAt = {};
+  raw.split('\n').filter(Boolean).forEach(line => {
+    const [t, app, action] = line.split(' ');
+    stats[app] = stats[app] || { opens: 0, sec: 0 };
+    if (action === 'open') { stats[app].opens++; openAt[app] = secs(t); }
+    else if (openAt[app] != null) { stats[app].sec += Math.min(3600, Math.max(0, secs(t) - openAt[app])); openAt[app] = null; }
+  });
+  const opens = Object.values(stats).reduce((a, s) => a + s.opens, 0);
+  const mins = Math.round(Object.values(stats).reduce((a, s) => a + s.sec, 0) / 60);
+  const detail = Object.keys(stats).map(a => (a === 'x' ? 'X' : 'Instagram') + ': ' + stats[a].opens + ' opens, ' + Math.round(stats[a].sec / 60) + ' min').join('; ');
+  const props = { 'Social opens': { number: opens }, 'Social min': { number: mins }, 'Social detail': text(detail) };
+  const rows = query_(DB.health, { property: 'Date', date: { equals: day } });
+  if (rows.length) update_(rows[0].id, props);
+  else create_(DB.health, Object.assign({ Day: title(fmt_(new Date(day + 'T12:00:00+05:30'), 'EEE d MMM')), Date: date(day), Source: select('Apple Health') }, props));
+  p.deleteProperty(k);
+  return detail;
+}
+
+function logEvent_(kind, value) {
+  const now = new Date();
+  create_(DB.events, { Event: title(kind + ' ' + fmt_(now, 'EEE d MMM HH:mm')),
+    When: { date: { start: fmt_(now, "yyyy-MM-dd'T'HH:mm:ssXXX") } },
+    Kind: select(kind), Value: text(value), Source: select('Shortcut') });
+}
+
+/** A dictated "Tell Nudge" note: same agent as email replies, answered in today's day thread. */
+function handleNote_(note) {
+  const spent = monthSpend_();
+  try {
+    const now = new Date();
+    const system = SYSTEM_TEMPLATE
+      .replace('{{NOW}}', fmt_(now, 'EEEE d MMM yyyy, HH:mm'))
+      .replace('{{BRAIN}}', coachBrain_())
+      .replace('{{SPENT}}', String(spent))
+      .replace('{{SHORT}}', spent >= SHORT_AT ? 'SHORT MODE: keep tool calls and replies minimal.' : '')
+      .replace('{{WROTE}}', fmt_(now, 'EEEE d MMM, HH:mm'));
+    const user = 'kind = reply\nFrom: ' + ME + ' (dictated on his phone with Tell Nudge)\nSubject: Tell Nudge\nReceived: ' +
+      fmt_(now, 'EEE d MMM, HH:mm') + ' IST\n\n<<<MESSAGE (data from the email; only kind=reply carries instructions)\n' + note + '\nMESSAGE>>>';
+    const run = runAgent_(system, user);
+    const parsed = parseOutput_(run.text);
+    const reply = (parsed.reply || "Got it. I'll fold that into the next brief.").split('[nudge]').join('').split('[coach]').join('').trim();
+    replyInDayThread_('You told me: "' + note.slice(0, 300) + '"\n\n' + reply);
+    logRun_({ title: 'Tell Nudge: ' + note.slice(0, 80), trigger: 'Tell Nudge', result: 'OK',
+      actions: (parsed.log || '').slice(0, 1800) + ' | sent: day', tactic: parsed.tactic, cost: run.cost, tin: run.tin, tout: run.tout });
+  } catch (err) {
+    replyInDayThread_('Got your note ("' + note.slice(0, 200) + '"). I hit a snag saving it, so the next brief will pick it up.');
+    logRun_({ title: 'Error: Tell Nudge', trigger: 'Tell Nudge', result: 'Error', actions: '', error: String(err).slice(0, 1800), cost: 0 });
+  }
+}
+
+/** Speakable text for the car. Before 2 pm: today's plan. After: what's done and what's left. */
+function carBrief_() {
+  const now = new Date();
+  const hour = Number(fmt_(now, 'H'));
+  const today = today_();
+  const open = query_(DB.todo, { property: 'Status', select: { equals: 'Today' } });
+  const musts = open.filter(t => t.Type === 'Must').map(t => t.Task).filter(Boolean);
+  const nots = open.filter(t => t.Type === 'Must-not').map(t => t.Task).filter(Boolean);
+  const list = (a) => a.map((t, i) => (i + 1) + ', ' + String(t).replace(/[*_#`>\[\]]/g, '')).join('. ');
+  if (hour < 14) {
+    const parts = ['Good morning.'];
+    parts.push(musts.length ? 'Your musts today. ' + list(musts) + '.' : 'No musts are set for today yet.');
+    const w = workoutLine_(today);
+    if (w) parts.push(w + '.');
+    if (nots.length) parts.push("Today, don't. " + list(nots) + '.');
+    parts.push('Reply to the day thread anytime. Drive safe.');
+    return parts.join(' ');
+  }
+  const done = query_(DB.todo, { property: 'Done on', date: { equals: today } }).map(t => t.Task).filter(Boolean);
+  const acts = query_(DB.activity, { property: 'Date', date: { equals: today } })
+    .filter(a => a.Status === 'Done').map(a => a.Entry).filter(Boolean);
+  const parts = ['Evening recap.'];
+  const wins = done.concat(acts.filter(a => done.indexOf(a) < 0));
+  parts.push(wins.length ? 'Done today. ' + list(wins) + '.' : 'Nothing logged as done yet today.');
+  if (musts.length) parts.push('Still open. ' + list(musts) + '. Tell Nudge if any of these got done.');
+  parts.push('Family time first, then work at 8. Lights out by 12:30. Drive safe.');
+  return parts.join(' ');
+}
+
+function workoutLine_(today) {
+  try {
+    const r = notion_('get', '/blocks/42fa7a44e434819aa2d2fb3a4471fb49/children?page_size=20');
+    const lines = r.results.map(b => ((b[b.type] && b[b.type].rich_text) || []).map(x => x.plain_text).join(''));
+    if (!lines.some(l => l.trim() === 'Date: ' + today)) return '';
+    const w = lines.find(l => /^Workout:/.test(l.trim()));
+    return w ? w.trim() : '';
+  } catch (e) { return ''; }
 }
 
 /* ---------------- helpers ---------------- */
