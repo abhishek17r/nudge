@@ -609,3 +609,9 @@ function dryRunPrompt() {
   Logger.log('Spend this month: ' + monthSpend_());
   Logger.log('Brain chars: ' + coachBrain_().length);
 }
+
+
+/** Read-only: shows today's social log (opens/closes) before the nightly roll-up. */
+function peekSocial() {
+  Logger.log(PropertiesService.getScriptProperties().getProperty('SOCIAL_' + today_()) || '(nothing yet)');
+}
