@@ -413,9 +413,73 @@ function doPost(e) {
     return out_({ ok: true });
   }
   if (EVENT_KINDS.indexOf(kind) < 0) return out_({ ok: false, error: 'unknown kind' });
-  logEvent_(kind, value);
-  if (kind === 'drive_start') return out_(carBrief_()); // the car Shortcut reads this aloud
-  return out_({ ok: true });
+  const status = debounce_(kind, value);
+  if (kind === 'drive_start') return out_(status === 'pending' ? carBrief_() : ''); // no brief on a Bluetooth blip
+  return out_({ ok: true, status: status });
+}
+
+/**
+ * Cooldown for paired events (office in/out, drive start/end). Wi-Fi strength drops and short
+ * Bluetooth disconnects fire an out/end then an in/start a minute later. Each paired event is held
+ * for COOLDOWN_MS before it is written to Notion:
+ *   - the opposite event arrives inside the window -> both are a blip, neither is logged
+ *   - the same event arrives again inside the window -> duplicate, ignored
+ *   - nothing arrives -> flushPending (every 5 min) or the next event writes it, with its original time
+ */
+const COOLDOWN_MS = 5 * 60 * 1000;
+const EVENT_GROUP = { drive_start: 'drive', drive_end: 'drive', office_in: 'office', office_out: 'office' };
+
+function debounce_(kind, value) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const key = 'PENDING_' + EVENT_GROUP[kind];
+    const now = Date.now();
+    const raw = props.getProperty(key);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (now - p.at < COOLDOWN_MS) {
+        if (p.kind === kind) return 'duplicate';
+        props.deleteProperty(key);
+        console.log('blip dropped: ' + p.kind + ' then ' + kind + ' after ' + Math.round((now - p.at) / 1000) + 's');
+        return 'blip';
+      }
+      logEvent_(p.kind, p.value, new Date(p.at));
+    }
+    props.setProperty(key, JSON.stringify({ kind: kind, value: value, at: now }));
+    return 'pending';
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Time trigger: write any held event whose cooldown has passed. */
+function flushPending() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    ['drive', 'office'].forEach(function (g) {
+      const raw = props.getProperty('PENDING_' + g);
+      if (!raw) return;
+      const p = JSON.parse(raw);
+      if (Date.now() - p.at < COOLDOWN_MS) return;
+      logEvent_(p.kind, p.value, new Date(p.at));
+      props.deleteProperty('PENDING_' + g);
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Run once after deploying the cooldown: installs the 5-minute flushPending trigger. */
+function setupCooldown() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'flushPending') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('flushPending').timeBased().everyMinutes(5).create();
+  Logger.log('flushPending trigger installed.');
 }
 
 function doGet(e) {
@@ -507,8 +571,8 @@ function socialRollup_(day) {
   return detail;
 }
 
-function logEvent_(kind, value) {
-  const now = new Date();
+function logEvent_(kind, value, when) {
+  const now = when || new Date();
   create_(DB.events, { Event: title(kind + ' ' + fmt_(now, 'EEE d MMM HH:mm')),
     When: { date: { start: fmt_(now, "yyyy-MM-dd'T'HH:mm:ssXXX") } },
     Kind: select(kind), Value: text(value), Source: select('Shortcut') });
