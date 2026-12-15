@@ -1122,14 +1122,14 @@ function atOffice_() {
   return inside;
 }
 
-/** Today's first must, for the nudge text (cached 30 min). */
+/** Today's first WORK must (Track Work), for the office nudge; personal musts never show at the office. */
 function topMust_() {
   const cache = CacheService.getScriptCache();
-  const hit = cache.get('TOP_MUST');
+  const hit = cache.get('TOP_WORK_MUST');
   if (hit !== null) return hit;
-  const must = (query_(DB.todo, { and: [{ property: 'Status', select: { equals: 'Today' } }, { property: 'Type', select: { equals: 'Must' } }] })
+  const must = (query_(DB.todo, { and: [{ property: 'Status', select: { equals: 'Today' } }, { property: 'Track', select: { equals: 'Work' } }] })
     .map(t => t.Task).filter(Boolean)[0] || '').replace(/[*_#`]/g, '').slice(0, 90);
-  cache.put('TOP_MUST', must, 1800);
+  cache.put('TOP_WORK_MUST', must, 1800);
   return must;
 }
 
@@ -1139,7 +1139,7 @@ function socialNudge_(app, action) {
   const used = socialMinutesToday_();
   const total = used < 1 ? 'under a minute' : (used >= 60 ? Math.floor(used / 60) + ' h ' + (used % 60) + ' min' : used + ' min');
   const must = topMust_();
-  return "You're at the office. " + (must ? 'Back to ' + must + ' after this.' : 'Back to work after this.') +
+  return "You're at the office. " + (must ? 'Back to ' + must + ' after this.' : 'Back to office work after this.') +
     ' Instagram and X today: ' + total + '.';
 }
 
