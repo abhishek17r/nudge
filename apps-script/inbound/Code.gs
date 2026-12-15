@@ -365,7 +365,6 @@ function dailyCostLog(dayStr) {
   Logger.log('Cost log ' + day + ': ' + JSON.stringify(props));
   try { const sd = socialRollup_(day); if (sd) Logger.log('Social ' + day + ': ' + sd); } catch (e) { Logger.log('Social rollup failed: ' + e); }
   try { gymNightly_(); } catch (e) { Logger.log('Gym roll-up failed: ' + e); }
-  try { PropertiesService.getScriptProperties().deleteProperty('SOCIALNUDGE_' + day); } catch (e) { /* nothing to clear */ }
   try { flushPending(); } catch (e) { Logger.log('Flush failed: ' + e); }
 }
 
@@ -1099,11 +1098,9 @@ function redditJson_(url) {
 
 /* ---------------- Focus nudges during office hours (15 Dec 2026) ----------------
  * No blocking, by his choice: a hard stop "never works". When he opens Instagram or X while he's at the
- * office, the open/close Shortcut shows a short, kind notification. At most one nudge every 20 minutes.
+ * office, the open Shortcut shows a short notification: back to work, and today's total on both apps.
  * "At the office" = an office day and today's latest office event is office_in (so WFH Friday and
  * after he leaves are quiet). The night run already reports the day's social totals. */
-const NUDGE_GAP_MIN = 20;
-const LONG_SESSION_MIN = 10;
 
 function atOffice_() {
   const dow = Number(fmt_(new Date(), 'u'));
@@ -1137,41 +1134,26 @@ function topMust_() {
 }
 
 function socialNudge_(app, action) {
-  if (!atOffice_()) return '';
-  const props = PropertiesService.getScriptProperties();
-  const key = 'SOCIALNUDGE_' + today_();
-  const st = JSON.parse(props.getProperty(key) || '{"opens":0,"last":0}');
-  const now = Date.now();
-  const name = app === 'x' ? 'X' : 'Instagram';
+  // Every Instagram or X open at the office gets a nudge [stated 15 Dec]: a reminder about work and today's total.
+  if (action !== 'open' || !atOffice_()) return '';
+  const used = socialMinutesToday_();
+  const total = used < 1 ? 'under a minute' : (used >= 60 ? Math.floor(used / 60) + ' h ' + (used % 60) + ' min' : used + ' min');
   const must = topMust_();
-  let msg = '';
-  if (action === 'open') {
-    st.opens++;
-    if (now - st.last >= NUDGE_GAP_MIN * 60000) {
-      const lines = [
-        must ? 'Office hours. Today\'s one thing: ' + must + '. A quick look, then back to it.' : 'Office hours. What\'s the one thing you\'re on right now? A quick look, then back to it.',
-        'That\'s ' + st.opens + ' opens today. Want to finish one small piece ' + (must ? 'of ' + must + ' ' : '') + 'first?',
-        'Quick check: is this a break you planned? If yes, enjoy it. If not, ' + (must ? must : 'your next task') + ' is waiting.'];
-      st.n = (st.n || 0) + 1;
-      msg = lines[st.n === 1 ? 0 : (st.n % 2 === 0 ? 1 : 2)];
-    }
-  } else {
-    // How long was he in? Find the matching open in today's log.
-    const log = (props.getProperty('SOCIAL_' + today_()) || '').trim().split('\n');
-    let openedAt = null;
-    for (let i = log.length - 2; i >= 0; i--) {
-      const m = log[i].match(/^(\d\d):(\d\d):(\d\d) (\w+) (open|close)/);
-      if (m && m[4] === app) { if (m[5] === 'open') openedAt = m; break; }
-    }
-    if (openedAt) {
-      const t = new Date(today_() + 'T' + openedAt[1] + ':' + openedAt[2] + ':' + openedAt[3] + '+05:30').getTime();
-      const mins = Math.round((now - t) / 60000);
-      if (mins >= LONG_SESSION_MIN) {
-        msg = 'That was ' + mins + ' minutes on ' + name + '. Back to ' + (must || 'the next thing') + '?';
-      }
-    }
-  }
-  if (msg) st.last = now;
-  props.setProperty(key, JSON.stringify(st));
-  return msg;
+  return "You're at the office. " + (must ? 'Back to ' + must + ' after this.' : 'Back to work after this.') +
+    ' Instagram and X today: ' + total + '.';
+}
+
+/** Minutes on Instagram and X today, from the open/close log (sessions still open count up to now). */
+function socialMinutesToday_() {
+  const log = (PropertiesService.getScriptProperties().getProperty('SOCIAL_' + today_()) || '').trim().split('\n');
+  const open = {}; let ms = 0;
+  const at = (h, m, sec) => new Date(today_() + 'T' + h + ':' + m + ':' + sec + '+05:30').getTime();
+  log.forEach(line => {
+    const m = line.match(/^(\d\d):(\d\d):(\d\d) (\w+) (open|close)/);
+    if (!m) return;
+    const t = at(m[1], m[2], m[3]);
+    if (m[5] === 'open') { if (open[m[4]] == null) open[m[4]] = t; }
+    else if (open[m[4]] != null) { ms += Math.min(t - open[m[4]], 3 * 3600000); open[m[4]] = null; }
+  });
+  return Math.round(ms / 60000);
 }
