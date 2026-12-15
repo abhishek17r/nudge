@@ -415,13 +415,12 @@ function doPost(e) {
     return out_({ ok: true });
   }
   if (kind === 'gym_in' || kind === 'gym_out') return out_(gymEvent_(kind));
+  // The spoken brief is asked for separately, once he's actually moving (iOS Driving Focus turns on
+  // from motion, a few minutes into the drive), not when Bluetooth connects in the parking spot.
+  if (kind === 'brief') return out_(morningOfficeDrive_() ? carBrief_() : '');
   if (EVENT_KINDS.indexOf(kind) < 0) return out_({ ok: false, error: 'unknown kind' });
   const status = debounce_(kind, value);
-  if (kind === 'drive_start') {
-    // Read the plan aloud only on the morning drive to the office; every other drive is just logged.
-    const speak = status === 'pending' && morningOfficeDrive_();
-    return out_(speak ? carBrief_() : '');
-  }
+  if (kind === 'drive_start') return out_(''); // logged only; nothing to speak while still parked
   return out_({ ok: true, status: status });
 }
 
@@ -429,7 +428,7 @@ function doPost(e) {
 const OFFICE_DAYS = [1, 2, 3, 4];
 
 /**
- * Is this drive the morning commute to the office?
+ * Is this drive the morning commute to the office? (Asked when Driving Focus turns on.)
  * Office day, between 6:00 and 12:00, he hasn't reached office Wi-Fi yet today,
  * and the brief hasn't already been read today (a Bluetooth reconnect or a stop on the way).
  */
@@ -626,7 +625,7 @@ function setupCooldown() {
 
 function doGet(e) {
   if (!keyOk_(e)) return out_('');
-  if (String(e.parameter.kind || 'brief') === 'brief') return out_(carBrief_());
+  if (String(e.parameter.kind || 'brief') === 'brief') return out_(morningOfficeDrive_() ? carBrief_() : '');
   return out_('');
 }
 
