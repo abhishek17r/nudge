@@ -1134,13 +1134,25 @@ function topMust_() {
 }
 
 function socialNudge_(app, action) {
-  // Every Instagram or X open at the office gets a nudge [stated 15 Dec]: a reminder about work and today's total.
-  if (action !== 'open' || !atOffice_()) return '';
+  // Every Instagram or X open gets a nudge when it's not free time [stated 15 Dec]: at the office, and at home
+  // during Avi time, WFH Friday work hours, the evening work block and after lights-out. Always with today's total.
+  if (action !== 'open') return '';
   const used = socialMinutesToday_();
-  const total = used < 1 ? 'under a minute' : (used >= 60 ? Math.floor(used / 60) + ' h ' + (used % 60) + ' min' : used + ' min');
-  const must = topMust_();
-  return "You're at the office. " + (must ? 'Back to ' + must + ' after this.' : 'Back to office work after this.') +
-    ' Instagram and X today: ' + total + '.';
+  const total = ' Instagram and X today: ' + (used < 1 ? 'under a minute' : (used >= 60 ? Math.floor(used / 60) + ' h ' + (used % 60) + ' min' : used + ' min')) + '.';
+  if (atOffice_()) {
+    const must = topMust_();
+    return "You're at the office. " + (must ? 'Back to ' + must + ' after this.' : 'Back to office work after this.') + total;
+  }
+  const now = new Date(), dow = Number(fmt_(now, 'u')), hm = Number(fmt_(now, 'H')) * 60 + Number(fmt_(now, 'm'));
+  const between = (h1, m1, h2, m2) => hm >= h1 * 60 + m1 && hm < h2 * 60 + m2;
+  if (between(8, 0, 9, 0) || between(17, 0, 18, 0) || between(18, 15, 19, 15)) return "It's Avi time. Phone down?" + total;
+  if (dow === 5 && between(10, 0, 18, 0)) {
+    const must = topMust_();
+    return "WFH hours. " + (must ? 'Back to ' + must + ' after this.' : 'Back to office work after this.') + total;
+  }
+  if (dow <= 5 && between(20, 0, 24, 0)) return "You're in your work block. Back to it after this." + total;
+  if (between(0, 30, 6, 0)) return "It's past lights-out. Sleep beats scrolling." + total;
+  return ''; // free time
 }
 
 /** Minutes on Instagram and X today, from the open/close log (sessions still open count up to now). */
