@@ -307,6 +307,19 @@ def save_place():
     return shortcut([a1, a2, a3, a4, a5, a6], 59511, 4292093695)
 
 
+def social_shortcut(event):
+    """App open/close: log it; during office hours the reply is a short nudge, shown as a notification."""
+    t, ta = text_action(event)
+    r, ra = run_send("Text", t)
+    g = uid()
+    acts = [ta, ra, cond(g, 0, var_input("Shortcut Result", r), 100),
+            act("notification", {"WFNotificationActionTitle": plain("Nudge"),
+                                 "WFNotificationActionBody": token_string("Shortcut Result", r),
+                                 "WFNotificationActionSound": False})[1],
+            cond(g, 2)]
+    return shortcut(acts, 59446, 4282601983)
+
+
 EVENTS = {
     "Nudge Office In": "office_in",
     "Nudge Office Out": "office_out",
@@ -321,7 +334,7 @@ def all_shortcuts():
     return [("Send to Nudge", send_to_nudge()), ("Nudge Morning", morning()), ("Nudge Night", night()),
             ("Tell Nudge", tell_nudge()), ("Nudge Car", located_event("drive_start")), ("Nudge Drive End", located_event("drive_end")),
             ("Nudge Gym In", located_event("gym_in")), ("Nudge Gym Out", event_shortcut("gym_out")), ("Nudge Save Place", save_place()),
-            ("Nudge Agent", nudge_agent()), ("Nudge Brief", nudge_brief()), ("Save for Drive", save_for_drive())] + [(n, event_shortcut(e)) for n, e in EVENTS.items()]
+            ("Nudge Agent", nudge_agent()), ("Nudge Brief", nudge_brief()), ("Save for Drive", save_for_drive())] + [(n, social_shortcut(e) if ("open" in e or "close" in e) else event_shortcut(e)) for n, e in EVENTS.items()]
 
 
 if __name__ == "__main__":

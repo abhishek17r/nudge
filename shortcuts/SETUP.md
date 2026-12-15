@@ -20,7 +20,7 @@ With location, the text is `<event> @<Latitude>,<Longitude>` (use the Latitude a
 | Nudge Gym In | **change:** Arrive at the gym → this shortcut (was the n8n webhook) | `gym_in @lat,lon` | **yes** | Starts a 10-min timer. If GPS says you're not at the gym (over 250 m away), it's ignored as a geofence false alarm | to set up |
 | Nudge Gym Out | **new:** Leave the gym | `gym_out` | no | Under 10 min = passing by (nothing logged); 25+ min = Done; 10–25 min = Partial; back within 5 min = same visit | to set up |
 | Nudge Save Place | none: run once at each place | `place home @lat,lon` (or office, gym) | yes | Saves that place (rounded to about 100 m). Run at home, at the office, at the gym | to set up |
-| Nudge Instagram / X Open / Close | App > Instagram / X > Is Opened / Is Closed | instagram open … | no | Social log, rolled into Health data at ~23:50 | live |
+| Nudge Instagram / X Open / Close | App > Instagram / X > Is Opened / Is Closed | instagram open … | no | Social log, rolled into Health data at ~23:50. **At the office (office day, latest office event is office_in):** a gentle notification on open (today's one thing, at most once every 20 min) and on close after 10+ min ("That was 14 minutes on X. Back to …?"). Never blocks | live; nudges need v7 + re-signed shortcuts |
 | Tell Nudge | none: "Hey Siri, Tell Nudge" or the Action Button | `note: <dictation>` | no | Haiku replies in today's day thread | live |
 | Send to Nudge | none (helper) | — | — | Holds the key; every shortcut above calls it | live |
 

@@ -365,6 +365,7 @@ function dailyCostLog(dayStr) {
   Logger.log('Cost log ' + day + ': ' + JSON.stringify(props));
   try { const sd = socialRollup_(day); if (sd) Logger.log('Social ' + day + ': ' + sd); } catch (e) { Logger.log('Social rollup failed: ' + e); }
   try { gymNightly_(); } catch (e) { Logger.log('Gym roll-up failed: ' + e); }
+  try { PropertiesService.getScriptProperties().deleteProperty('SOCIALNUDGE_' + day); } catch (e) { /* nothing to clear */ }
   try { flushPending(); } catch (e) { Logger.log('Flush failed: ' + e); }
 }
 
@@ -421,7 +422,13 @@ function doPost(e) {
   if (kind.indexOf('note:') === 0) { value = String(body.event || body.kind).slice(5).trim().slice(0, 1900); kind = 'note'; }
   if (kind === 'morning' || kind === 'night') return out_(healthUpsert_(kind, body));
   const social = kind.match(/^(instagram|x|twitter)[ _](open|opened|close|closed)$/);
-  if (social) { logSocial_(social[1] === 'twitter' ? 'x' : social[1], social[2].indexOf('open') === 0 ? 'open' : 'close'); return out_({ ok: true }); }
+  if (social) {
+    const app = social[1] === 'twitter' ? 'x' : social[1], act = social[2].indexOf('open') === 0 ? 'open' : 'close';
+    logSocial_(app, act);
+    let nudge = '';
+    try { nudge = socialNudge_(app, act); } catch (e) { console.log('social nudge failed: ' + e); }
+    return out_(nudge); // the Shortcut shows it as a notification when it isn't empty
+  }
   if (kind === 'note') {
     if (!value) return out_({ ok: false, error: 'empty note' });
     logEvent_('note', value);
@@ -1087,4 +1094,84 @@ function redditJson_(url) {
   const r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': 'nudge-phone-agent/1.0 (personal use)' } });
   if (r.getResponseCode() !== 200) throw new Error('Reddit returned ' + r.getResponseCode() + '; it often blocks servers, so open it in the app instead');
   return JSON.parse(r.getContentText());
+}
+
+
+/* ---------------- Focus nudges during office hours (15 Dec 2026) ----------------
+ * No blocking, by his choice: a hard stop "never works". When he opens Instagram or X while he's at the
+ * office, the open/close Shortcut shows a short, kind notification. At most one nudge every 20 minutes.
+ * "At the office" = an office day and today's latest office event is office_in (so WFH Friday and
+ * after he leaves are quiet). The night run already reports the day's social totals. */
+const NUDGE_GAP_MIN = 20;
+const LONG_SESSION_MIN = 10;
+
+function atOffice_() {
+  const dow = Number(fmt_(new Date(), 'u'));
+  if (OFFICE_DAYS.indexOf(dow) < 0) return false;
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('AT_OFFICE');
+  if (hit) return hit === '1';
+  const pend = PropertiesService.getScriptProperties().getProperty('PENDING_office');
+  let inside = false;
+  if (pend) inside = JSON.parse(pend).kind === 'office_in';
+  else {
+    const rows = notion_('post', '/databases/' + DB.events + '/query', {
+      filter: { and: [{ property: 'When', date: { on_or_after: today_() } },
+        { or: [{ property: 'Kind', select: { equals: 'office_in' } }, { property: 'Kind', select: { equals: 'office_out' } }] }] },
+      sorts: [{ property: 'When', direction: 'descending' }], page_size: 1 }).results.map(flat_);
+    inside = rows.length > 0 && rows[0].Kind === 'office_in';
+  }
+  cache.put('AT_OFFICE', inside ? '1' : '0', 300);
+  return inside;
+}
+
+/** Today's first must, for the nudge text (cached 30 min). */
+function topMust_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('TOP_MUST');
+  if (hit !== null) return hit;
+  const must = (query_(DB.todo, { and: [{ property: 'Status', select: { equals: 'Today' } }, { property: 'Type', select: { equals: 'Must' } }] })
+    .map(t => t.Task).filter(Boolean)[0] || '').replace(/[*_#`]/g, '').slice(0, 90);
+  cache.put('TOP_MUST', must, 1800);
+  return must;
+}
+
+function socialNudge_(app, action) {
+  if (!atOffice_()) return '';
+  const props = PropertiesService.getScriptProperties();
+  const key = 'SOCIALNUDGE_' + today_();
+  const st = JSON.parse(props.getProperty(key) || '{"opens":0,"last":0}');
+  const now = Date.now();
+  const name = app === 'x' ? 'X' : 'Instagram';
+  const must = topMust_();
+  let msg = '';
+  if (action === 'open') {
+    st.opens++;
+    if (now - st.last >= NUDGE_GAP_MIN * 60000) {
+      const lines = [
+        must ? 'Office hours. Today\'s one thing: ' + must + '. A quick look, then back to it.' : 'Office hours. What\'s the one thing you\'re on right now? A quick look, then back to it.',
+        'That\'s ' + st.opens + ' opens today. Want to finish one small piece ' + (must ? 'of ' + must + ' ' : '') + 'first?',
+        'Quick check: is this a break you planned? If yes, enjoy it. If not, ' + (must ? must : 'your next task') + ' is waiting.'];
+      st.n = (st.n || 0) + 1;
+      msg = lines[st.n === 1 ? 0 : (st.n % 2 === 0 ? 1 : 2)];
+    }
+  } else {
+    // How long was he in? Find the matching open in today's log.
+    const log = (props.getProperty('SOCIAL_' + today_()) || '').trim().split('\n');
+    let openedAt = null;
+    for (let i = log.length - 2; i >= 0; i--) {
+      const m = log[i].match(/^(\d\d):(\d\d):(\d\d) (\w+) (open|close)/);
+      if (m && m[4] === app) { if (m[5] === 'open') openedAt = m; break; }
+    }
+    if (openedAt) {
+      const t = new Date(today_() + 'T' + openedAt[1] + ':' + openedAt[2] + ':' + openedAt[3] + '+05:30').getTime();
+      const mins = Math.round((now - t) / 60000);
+      if (mins >= LONG_SESSION_MIN) {
+        msg = 'That was ' + mins + ' minutes on ' + name + '. Back to ' + (must || 'the next thing') + '?';
+      }
+    }
+  }
+  if (msg) st.last = now;
+  props.setProperty(key, JSON.stringify(st));
+  return msg;
 }
