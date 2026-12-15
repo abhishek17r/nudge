@@ -173,13 +173,141 @@ def car():
     """Car connects: log drive_start; the endpoint replies with the brief, which is read aloud."""
     t, ta = text_action("drive_start")
     r, ra = run_send("Text", t)
-    speak = {"WFWorkflowActionIdentifier": "is.workflow.actions.speaktext", "WFWorkflowActionParameters": {
-        "UUID": uid(), "WFText": token_string("Shortcut Result", r), "WFSpeakTextWait": True}}
-    return shortcut([ta, ra, speak], 59783, 4251333119)
+    return shortcut([ta, ra], 59783, 4251333119)
+
+
+# ---------------- Phone agent (15 Dec 2026) ----------------
+
+def act(ident, params):
+    u = params.setdefault("UUID", uid())
+    return u, {"WFWorkflowActionIdentifier": "is.workflow.actions." + ident, "WFWorkflowActionParameters": params}
+
+
+def var_input(name, u):
+    return {"Type": "Variable", "Variable": token_attachment(name, u)}
+
+
+def cond(group, mode, inp=None, op=None, value=None):
+    p = {"GroupingIdentifier": group, "WFControlFlowMode": mode}
+    if mode == 0:
+        p["WFInput"] = inp
+        p["WFCondition"] = op
+        if value is not None:
+            p["WFConditionalActionString"] = value
+    return act("conditional", p)[1]
+
+
+def dict_value(dict_uuid, key):
+    return act("getvalueforkey", {"WFDictionaryKey": key, "WFInput": token_attachment("Dictionary", dict_uuid)})
+
+
+def handle_reply(send_uuid):
+    """Speak the reply and do its one safe action. Returns (actions, listen_value_uuid)."""
+    acts = []
+    d, a = act("detect.dictionary", {"WFInput": token_attachment("Shortcut Result", send_uuid)}); acts.append(a)
+    say, a = dict_value(d, "say"); acts.append(a)
+    g = uid(); acts.append(cond(g, 0, var_input("Dictionary Value", say), 100))
+    acts.append(act("speaktext", {"WFText": token_string("Dictionary Value", say), "WFSpeakTextWait": True})[1])
+    acts.append(cond(g, 2))
+    url, a = dict_value(d, "open_url"); acts.append(a)
+    g = uid(); acts.append(cond(g, 0, var_input("Dictionary Value", url), 100))
+    acts.append(act("openurl", {"WFInput": token_attachment("Dictionary Value", url)})[1])
+    acts.append(cond(g, 2))
+    body, a = dict_value(d, "msg_body"); acts.append(a)
+    g = uid(); acts.append(cond(g, 0, var_input("Dictionary Value", body), 100))
+    to, a = dict_value(d, "msg_to"); acts.append(a)
+    acts.append(act("sendmessage", {"WFSendMessageContent": token_string("Dictionary Value", body),
+                                    "WFSendMessageActionRecipients": token_attachment("Dictionary Value", to),
+                                    "ShowWhenRun": True})[1])
+    acts.append(cond(g, 2))
+    rem, a = dict_value(d, "reminder"); acts.append(a)
+    g = uid(); acts.append(cond(g, 0, var_input("Dictionary Value", rem), 100))
+    acts.append(act("addnewreminder", {"WFCalendarItemTitle": token_string("Dictionary Value", rem)})[1])
+    acts.append(cond(g, 2))
+    listen, a = dict_value(d, "listen"); acts.append(a)
+    return acts, listen
+
+
+def nudge_agent():
+    """'Hey Siri, Nudge Agent': listen -> server thinks -> speak -> act, until the server says listen=no."""
+    acts = []
+    rep = uid()
+    acts.append(act("repeat.count", {"GroupingIdentifier": rep, "WFControlFlowMode": 0, "WFRepeatCount": 20.0})[1])
+    d, a = act("dictatetext", {"WFDictateTextStopListening": "After Pause"}); acts.append(a)
+    t, a = act("gettext", {"WFTextActionText": token_string("Dictated Text", d, prefix="agent: ")}); acts.append(a)
+    r, a = run_send("Text", t); acts.append(a)
+    more, listen = handle_reply(r); acts += more
+    g = uid(); acts.append(cond(g, 0, var_input("Dictionary Value", listen), 4, "no"))
+    acts.append(act("exit", {})[1])
+    acts.append(cond(g, 2))
+    acts.append(act("repeat.count", {"GroupingIdentifier": rep, "WFControlFlowMode": 2})[1])
+    return shortcut(acts, 59658, 4271458815)
+
+
+def nudge_brief():
+    """Driving Focus on: ask the server; morning commute = brief, later = offer saved links, else silence."""
+    t, ta = text_action("brief")
+    r, ra = run_send("Text", t)
+    acts = [ta, ra]
+    more, listen = handle_reply(r); acts += more
+    g = uid(); acts.append(cond(g, 0, var_input("Dictionary Value", listen), 4, "yes"))
+    acts.append(act("runworkflow", {"WFWorkflowName": "Nudge Agent", "WFWorkflow": {"workflowName": "Nudge Agent", "isSelf": False},
+                                    "WFShowWorkflow": False})[1])
+    acts.append(cond(g, 2))
+    return shortcut(acts, 59783, 4251333119)
+
+
+def save_for_drive():
+    """Share Sheet: send a link to the Reading list."""
+    t, a1 = act("gettext", {"WFTextActionText": token_string("Shortcut Input", None, prefix="save: ")})
+    a1["WFWorkflowActionParameters"]["WFTextActionText"] = {"Value": {"attachmentsByRange": {"{6, 1}": {"Type": "ExtensionInput"}},
+                                                                      "string": "save: " + OBJ}, "WFSerializationType": "WFTextTokenString"}
+    r, a2 = run_send("Text", t)
+    _, a3 = act("notification", {"WFNotificationActionTitle": plain("Nudge"), "WFNotificationActionBody": token_string("Shortcut Result", r),
+                                 "WFNotificationActionSound": False})
+    sc = shortcut([a1, a2, a3], 59511, 4292093695)
+    sc["WFWorkflowHasShortcutInputVariables"] = True
+    sc["WFWorkflowInputContentItemClasses"] = ["WFURLContentItem", "WFSafariWebPageContentItem", "WFStringContentItem"]
+    sc["WFWorkflowTypes"] = ["ActionExtension"]
+    return sc
+
+
+def loc_prop(u, prop):
+    return {"Type": "ActionOutput", "OutputName": "Current Location", "OutputUUID": u,
+            "Aggrandizements": [{"Type": "WFPropertyVariableAggrandizement", "PropertyName": prop}]}
+
+
+def located_text(prefix_parts, loc_uuid):
+    """Text '<prefix> @<lat>,<lon>'; prefix_parts is a list of str or attachment dicts."""
+    string, att = "", {}
+    for part in prefix_parts:
+        if isinstance(part, str):
+            string += part
+        else:
+            att["{%d, 1}" % len(string)] = part; string += OBJ
+    string += " @"; att["{%d, 1}" % len(string)] = loc_prop(loc_uuid, "Latitude"); string += OBJ
+    string += ","; att["{%d, 1}" % len(string)] = loc_prop(loc_uuid, "Longitude"); string += OBJ
+    return act("gettext", {"WFTextActionText": {"Value": {"attachmentsByRange": att, "string": string}, "WFSerializationType": "WFTextTokenString"}})
+
+
+def located_event(event):
+    l, la = act("getcurrentlocation", {})
+    t, ta = located_text([event], l)
+    _, ra = run_send("Text", t)
+    return shortcut([la, ta, ra], 59446, 4282601983)
+
+
+def save_place():
+    lst, a1 = act("list", {"WFItems": ["home", "office", "gym"]})
+    ch, a2 = act("choosefromlist", {"WFInput": token_attachment("List", lst), "WFChooseFromListActionPrompt": "Which place is this?"})
+    l, a3 = act("getcurrentlocation", {})
+    t, a4 = located_text(["place ", out_ref("Chosen Item", ch)], l)
+    r, a5 = run_send("Text", t)
+    _, a6 = act("showresult", {"Text": token_string("Shortcut Result", r)})
+    return shortcut([a1, a2, a3, a4, a5, a6], 59511, 4292093695)
 
 
 EVENTS = {
-    "Nudge Drive End": "drive_end",
     "Nudge Office In": "office_in",
     "Nudge Office Out": "office_out",
     "Nudge Instagram Open": "instagram open",
@@ -191,7 +319,9 @@ EVENTS = {
 
 def all_shortcuts():
     return [("Send to Nudge", send_to_nudge()), ("Nudge Morning", morning()), ("Nudge Night", night()),
-            ("Tell Nudge", tell_nudge()), ("Nudge Car", car())] + [(n, event_shortcut(e)) for n, e in EVENTS.items()]
+            ("Tell Nudge", tell_nudge()), ("Nudge Car", located_event("drive_start")), ("Nudge Drive End", located_event("drive_end")),
+            ("Nudge Gym In", located_event("gym_in")), ("Nudge Gym Out", event_shortcut("gym_out")), ("Nudge Save Place", save_place()),
+            ("Nudge Agent", nudge_agent()), ("Nudge Brief", nudge_brief()), ("Save for Drive", save_for_drive())] + [(n, event_shortcut(e)) for n, e in EVENTS.items()]
 
 
 if __name__ == "__main__":

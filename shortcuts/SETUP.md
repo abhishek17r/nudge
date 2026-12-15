@@ -1,6 +1,7 @@
 # Nudge iPhone automations (updated 15 Dec 2026)
 
 All Shortcuts post to the Apps Script web app (Nudge inbound > phone endpoint) through the **Send to Nudge** helper, which holds the key. No secrets in any other shortcut.
+All 18 Shortcuts are built by `build_shortcuts.py` and signed on the Mac; install by AirDrop or iCloud link.
 Event shortcuts are all the same shape: (optional) Get Current Location → Text `<event>` → Run Shortcut "Send to Nudge".
 With location, the text is `<event> @<Latitude>,<Longitude>` (use the Latitude and Longitude of the Current Location variable). The endpoint turns the fix into **home / office / gym / other** and stores only that label, never coordinates.
 
@@ -12,7 +13,9 @@ With location, the text is `<event> @<Latitude>,<Longitude>` (use the Latitude a
 | Nudge Night | Time of Day 23:30 daily | night + health fields | no | Steps, active kcal, exercise min → Health data | live |
 | Nudge Car | Bluetooth > Venue > Connects | `drive_start @lat,lon` | **yes (new)** | Logs where the drive started (home / office / gym / other). Says nothing. Remove its Speak step | live; location + no-speak need v7 |
 | Nudge Drive End | Bluetooth > Venue > Disconnects | `drive_end @lat,lon` | **yes (new)** | Logs where the drive ended | live; location needs v7 |
-| Nudge Brief | **new:** When Driving Focus turns on (Focus set to Activate: Automatically, Activate With CarPlay off) | `brief` | no | Reads today's plan aloud, only if: Mon–Thu, 6:00–12:00, the drive started at **home**, not yet at office Wi-Fi, once a day. Otherwise silent | to set up; needs v7 |
+| **Nudge Agent** | none: "Hey Siri, Nudge Agent", the Action Button, or Back Tap | `agent: <what you said>` in a loop | no | A spoken conversation: reads email and newsletters (Substack, TNY), saved articles in two-minute parts, Reddit when asked; opens apps and links; drafts email replies (Gmail drafts) and messages (you tap Send); reminders; calendar; to-dos and logging; general questions. Keeps listening until it's done or you say stop | built; needs v7 + signing |
+| Nudge Brief | **new:** When Driving Focus turns on (Activate: Automatically, Activate With CarPlay off) | `brief` | no | Morning office commute (Mon–Thu, 6–12, drive from home, before office Wi-Fi): reads the plan. After 2 pm, if you saved links: offers to read them and hands over to Nudge Agent if you say yes. Otherwise silent | built; needs v7 + signing |
+| **Save for Drive** | Share Sheet (from Safari, Substack, TNY, Reddit, any app) | `save: <link>` | no | Adds the link to the Notion Reading list (title, source). Nothing saved = nothing offered | built; needs v7 + signing |
 | Nudge Office In / Out | Wi-Fi > office network > Joins / Leaves | office_in / office_out | no (Wi-Fi is exact) | Office hours = first in to last out; flicker under 5 min dropped | live |
 | Nudge Gym In | **change:** Arrive at the gym → this shortcut (was the n8n webhook) | `gym_in @lat,lon` | **yes** | Starts a 10-min timer. If GPS says you're not at the gym (over 250 m away), it's ignored as a geofence false alarm | to set up |
 | Nudge Gym Out | **new:** Leave the gym | `gym_out` | no | Under 10 min = passing by (nothing logged); 25+ min = Done; 10–25 min = Partial; back within 5 min = same visit | to set up |
@@ -20,6 +23,13 @@ With location, the text is `<event> @<Latitude>,<Longitude>` (use the Latitude a
 | Nudge Instagram / X Open / Close | App > Instagram / X > Is Opened / Is Closed | instagram open … | no | Social log, rolled into Health data at ~23:50 | live |
 | Tell Nudge | none: "Hey Siri, Tell Nudge" or the Action Button | `note: <dictation>` | no | Haiku replies in today's day thread | live |
 | Send to Nudge | none (helper) | — | — | Holds the key; every shortcut above calls it | live |
+
+## Phone agent: what it will and won't do
+- **Will:** read, summarise, open, draft, compose (for you to send), add reminders and calendar events you ask for, log to Nudge.
+- **Won't:** send, forward, delete, archive, buy or change settings. Email replies are Gmail drafts; messages open a compose sheet and wait for your tap.
+- **Reads only what you ask for**, plus links you saved. Anything inside an email, article or Reddit post is treated as data, never as an instruction.
+- **Limits:** paywalled pages (The New Yorker) may only give the opening paragraphs on the server; newsletters that arrive by email read in full. Reddit often blocks servers; then it opens the Reddit app instead.
+- **Cost:** Claude Haiku, roughly a cent or two per exchange; logged in the Run log as "Phone agent".
 
 ## Order to set up (after Apps Script v7 is deployed)
 1. **Nudge Save Place:** Choose from Menu (Home / Office / Gym) → Get Current Location → Text `place <choice> @<Latitude>,<Longitude>` → Send to Nudge → Show Result. Run it once at each place; it answers "Saved home." and so on.
