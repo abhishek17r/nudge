@@ -358,6 +358,8 @@ function dailyCostLog(dayStr) {
     Date: date(day), 'n8n source': select('Pending') }, props));
   Logger.log('Cost log ' + day + ': ' + JSON.stringify(props));
   try { const sd = socialRollup_(day); if (sd) Logger.log('Social ' + day + ': ' + sd); } catch (e) { Logger.log('Social rollup failed: ' + e); }
+  try { gymNightly_(); } catch (e) { Logger.log('Gym roll-up failed: ' + e); }
+  try { flushPending(); } catch (e) { Logger.log('Flush failed: ' + e); }
 }
 
 /* ---------------- phone endpoint (web app) ---------------- */
@@ -412,10 +414,150 @@ function doPost(e) {
     handleNote_(value);
     return out_({ ok: true });
   }
+  if (kind === 'gym_in' || kind === 'gym_out') return out_(gymEvent_(kind));
   if (EVENT_KINDS.indexOf(kind) < 0) return out_({ ok: false, error: 'unknown kind' });
   const status = debounce_(kind, value);
-  if (kind === 'drive_start') return out_(status === 'pending' ? carBrief_() : ''); // no brief on a Bluetooth blip
+  if (kind === 'drive_start') {
+    // Read the plan aloud only on the morning drive to the office; every other drive is just logged.
+    const speak = status === 'pending' && morningOfficeDrive_();
+    return out_(speak ? carBrief_() : '');
+  }
   return out_({ ok: true, status: status });
+}
+
+/** Office days (Mon–Thu; Friday is WFH). 1 = Monday ... 7 = Sunday. */
+const OFFICE_DAYS = [1, 2, 3, 4];
+
+/**
+ * Is this drive the morning commute to the office?
+ * Office day, between 6:00 and 12:00, he hasn't reached office Wi-Fi yet today,
+ * and the brief hasn't already been read today (a Bluetooth reconnect or a stop on the way).
+ */
+function morningOfficeDrive_() {
+  const now = new Date();
+  const dow = Number(fmt_(now, 'u'));
+  const hour = Number(fmt_(now, 'H'));
+  if (OFFICE_DAYS.indexOf(dow) < 0 || hour < 6 || hour >= 12) return false;
+  const props = PropertiesService.getScriptProperties();
+  const key = 'BRIEFED_' + today_();
+  if (props.getProperty(key)) return false;
+  const pend = props.getProperty('PENDING_office');
+  if (pend && JSON.parse(pend).kind === 'office_in') return false;
+  const inToday = query_(DB.events, { and: [
+    { property: 'Kind', select: { equals: 'office_in' } },
+    { property: 'When', date: { on_or_after: today_() } }] });
+  if (inToday.length) return false;
+  props.setProperty(key, '1');
+  return true;
+}
+
+/**
+ * Gym check-ins that know the difference between a workout and driving past.
+ * gym_in starts a 10-minute timer. Leave before it fires = passing by: nothing is logged, no email.
+ * Still there after 10 min = a visit: an "In progress" Activity row and today's workout in the day thread.
+ * gym_out closes it: 25+ min = Done, shorter = Partial ("short visit"). Back within 5 min = same visit.
+ * No gym_out by the night roll-up = Done, noted as assumed.
+ */
+const GYM_CONFIRM_MIN = 10;
+const GYM_DONE_MIN = 25;
+const GYM_REENTRY_MIN = 5;
+
+function gymEvent_(kind) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const raw = props.getProperty('GYM_STATE');
+    let st = raw ? JSON.parse(raw) : null;
+    if (st && st.day !== today_()) st = null;
+    const now = Date.now();
+    logEvent_(kind, '');
+    if (kind === 'gym_in') {
+      if (st && st.leftAt && now - st.leftAt < GYM_REENTRY_MIN * 60000) {
+        st.leftAt = null; // a geofence blip: same visit
+        if (st.rowId) update_(st.rowId, { Status: select('In progress') });
+        props.setProperty('GYM_STATE', JSON.stringify(st));
+        return { ok: true, status: 'resumed' };
+      }
+      if (st && !st.leftAt) return { ok: true, status: 'already in' };
+      st = { day: today_(), arrivedAt: now, confirmed: false, rowId: null, leftAt: null };
+      props.setProperty('GYM_STATE', JSON.stringify(st));
+      ScriptApp.newTrigger('gymConfirm').timeBased().after(GYM_CONFIRM_MIN * 60000).create();
+      return { ok: true, status: 'arrived' };
+    }
+    // gym_out
+    if (!st || st.leftAt) return { ok: true, status: 'no visit' };
+    const mins = Math.round((now - st.arrivedAt) / 60000);
+    if (!st.confirmed) {
+      props.deleteProperty('GYM_STATE');
+      logEvent_('gym_pass_by', mins + ' min');
+      return { ok: true, status: 'passed by' };
+    }
+    st.leftAt = now;
+    props.setProperty('GYM_STATE', JSON.stringify(st));
+    if (st.rowId) {
+      const span = fmt_(new Date(st.arrivedAt), 'HH:mm') + ' to ' + fmt_(new Date(now), 'HH:mm') + ' (' + mins + ' min)';
+      update_(st.rowId, mins >= GYM_DONE_MIN
+        ? { Status: select('Done'), Value: text(mins + ' min'), Note: text('At the gym ' + span) }
+        : { Status: select('Partial'), Value: text(mins + ' min'), Note: text('Short visit ' + span) });
+    }
+    return { ok: true, status: mins >= GYM_DONE_MIN ? 'done' : 'short' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** One-off trigger, 10 min after gym_in: still there means it's a real visit. */
+function gymConfirm() {
+  ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === 'gymConfirm') ScriptApp.deleteTrigger(t); });
+  const props = PropertiesService.getScriptProperties();
+  const raw = props.getProperty('GYM_STATE');
+  if (!raw) return;
+  const st = JSON.parse(raw);
+  if (st.day !== today_() || st.confirmed || st.leftAt) return;
+  if (Date.now() - st.arrivedAt < (GYM_CONFIRM_MIN - 1) * 60000) {
+    ScriptApp.newTrigger('gymConfirm').timeBased().after(2 * 60000).create();
+    return;
+  }
+  st.confirmed = true;
+  const arrived = fmt_(new Date(st.arrivedAt), 'HH:mm');
+  const done = query_(DB.activity, { and: [
+    { property: 'Date', date: { equals: today_() } }, { property: 'Item', select: { equals: 'Gym' } }] })
+    .filter(a => a.Status === 'Done' || a.Status === 'In progress');
+  if (!done.length) {
+    const plan = workoutPlan_(today_());
+    const name = (plan.match(/^Workout:\s*([^,\n]+)/m) || [])[1] || 'session';
+    st.rowId = create_(DB.activity, { Entry: title('Gym: ' + name), Date: date(today_()), Track: select('Health'),
+      Item: select('Gym'), Status: select('In progress'), Note: text('Arrived ' + arrived) }).id;
+    replyInDayThread_(plan
+      ? "You're at the gym (since " + arrived + "). Here's today:\n\n" + plan.replace(/^Workout:.*\n?/m, '').trim() +
+        "\n\nI'll log it when you leave. Send me your top sets after."
+      : "You're at the gym (since " + arrived + "). I don't have a fresh plan for today, so go with a full-body circuit. I'll log it when you leave.");
+  }
+  props.setProperty('GYM_STATE', JSON.stringify(st));
+}
+
+/** Night roll-up: a visit with no gym_out counts as done (the leave event can be missed). */
+function gymNightly_() {
+  const props = PropertiesService.getScriptProperties();
+  const raw = props.getProperty('GYM_STATE');
+  if (!raw) return;
+  const st = JSON.parse(raw);
+  if (st.confirmed && !st.leftAt && st.rowId) {
+    update_(st.rowId, { Status: select('Done'), Note: text('Arrived ' + fmt_(new Date(st.arrivedAt), 'HH:mm') + '; no leave signal, assumed done') });
+  }
+  props.deleteProperty('GYM_STATE');
+}
+
+/** Today's workout page as text, or '' if it isn't for today. */
+function workoutPlan_(today) {
+  try {
+    const r = notion_('get', '/blocks/42fa7a44e434819aa2d2fb3a4471fb49/children?page_size=50');
+    const lines = r.results.map(b => ((b.type === 'bulleted_list_item' ? '- ' : '') +
+      ((b[b.type] && b[b.type].rich_text) || []).map(x => x.plain_text).join('')));
+    if (!lines.some(l => l.trim() === 'Date: ' + today)) return '';
+    return lines.filter(l => l.trim() && !/^Date:/.test(l.trim())).join('\n');
+  } catch (e) { return ''; }
 }
 
 /**
@@ -603,32 +745,19 @@ function handleNote_(note) {
   }
 }
 
-/** Speakable text for the car. Before 2 pm: today's plan. After: what's done and what's left. */
+/** Speakable text for the morning office drive: today's musts, workout and must-nots. */
 function carBrief_() {
-  const now = new Date();
-  const hour = Number(fmt_(now, 'H'));
   const today = today_();
   const open = query_(DB.todo, { property: 'Status', select: { equals: 'Today' } });
   const musts = open.filter(t => t.Type === 'Must').map(t => t.Task).filter(Boolean);
   const nots = open.filter(t => t.Type === 'Must-not').map(t => t.Task).filter(Boolean);
   const list = (a) => a.map((t, i) => (i + 1) + ', ' + String(t).replace(/[*_#`>\[\]]/g, '')).join('. ');
-  if (hour < 14) {
-    const parts = ['Good morning.'];
-    parts.push(musts.length ? 'Your musts today. ' + list(musts) + '.' : 'No musts are set for today yet.');
-    const w = workoutLine_(today);
-    if (w) parts.push(w + '.');
-    if (nots.length) parts.push("Today, don't. " + list(nots) + '.');
-    parts.push('Reply to the day thread anytime. Drive safe.');
-    return parts.join(' ');
-  }
-  const done = query_(DB.todo, { property: 'Done on', date: { equals: today } }).map(t => t.Task).filter(Boolean);
-  const acts = query_(DB.activity, { property: 'Date', date: { equals: today } })
-    .filter(a => a.Status === 'Done').map(a => a.Entry).filter(Boolean);
-  const parts = ['Evening recap.'];
-  const wins = done.concat(acts.filter(a => done.indexOf(a) < 0));
-  parts.push(wins.length ? 'Done today. ' + list(wins) + '.' : 'Nothing logged as done yet today.');
-  if (musts.length) parts.push('Still open. ' + list(musts) + '. Tell Nudge if any of these got done.');
-  parts.push('Family time first, then work at 8. Lights out by 12:30. Drive safe.');
+  const parts = ['Good morning.'];
+  parts.push(musts.length ? 'Your musts today. ' + list(musts) + '.' : 'No musts are set for today yet.');
+  const w = workoutLine_(today);
+  if (w) parts.push(w + '.');
+  if (nots.length) parts.push("Today, don't. " + list(nots) + '.');
+  parts.push('Reply to the day thread anytime. Drive safe.');
   return parts.join(' ');
 }
 
