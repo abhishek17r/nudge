@@ -404,6 +404,12 @@ function doPost(e) {
   console.log('doPost: type=' + ((e.postData && e.postData.type) || '') + ' fields=' + Object.keys(body).join(',') + ' event=' + String(body.event || body.kind || '').slice(0, 20));
   let kind = String(body.kind || body.event || e.parameter.kind || '').toLowerCase().trim();
   let value = String(body.value || body.text || e.parameter.value || '').trim().slice(0, 1900);
+  // Optional GPS fix from the Shortcut: "<kind> @<lat>,<lon>". Classified into a saved place, never stored raw.
+  let place = null;
+  const fix = kind.match(/\s*@\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (fix && kind.indexOf('note:') !== 0) { kind = kind.slice(0, fix.index).trim(); place = { lat: Number(fix[1]), lon: Number(fix[2]) }; }
+  const savePlace = kind.match(/^place[ _](home|office|gym)$/);
+  if (savePlace) return out_(savePlace_(savePlace[1], place));
   if (kind.indexOf('note:') === 0) { value = String(body.event || body.kind).slice(5).trim().slice(0, 1900); kind = 'note'; }
   if (kind === 'morning' || kind === 'night') return out_(healthUpsert_(kind, body));
   const social = kind.match(/^(instagram|x|twitter)[ _](open|opened|close|closed)$/);
@@ -414,11 +420,20 @@ function doPost(e) {
     handleNote_(value);
     return out_({ ok: true });
   }
+  const where = place ? placeOf_(place) : '';
+  if (kind === 'gym_in' && where && where !== 'gym' && placeSaved_('gym')) {
+    logEvent_('gym_in', 'ignored: GPS says ' + where); // geofence fired from the road
+    return out_({ ok: true, status: 'not at gym' });
+  }
   if (kind === 'gym_in' || kind === 'gym_out') return out_(gymEvent_(kind));
   // The spoken brief is asked for separately, once he's actually moving (iOS Driving Focus turns on
   // from motion, a few minutes into the drive), not when Bluetooth connects in the parking spot.
   if (kind === 'brief') return out_(morningOfficeDrive_() ? carBrief_() : '');
   if (EVENT_KINDS.indexOf(kind) < 0) return out_({ ok: false, error: 'unknown kind' });
+  if (where) value = where;
+  if (kind === 'drive_start' && where) {
+    PropertiesService.getScriptProperties().setProperty('LAST_DRIVE_FROM', JSON.stringify({ day: today_(), place: where }));
+  }
   const status = debounce_(kind, value);
   if (kind === 'drive_start') return out_(''); // logged only; nothing to speak while still parked
   return out_({ ok: true, status: status });
@@ -440,6 +455,9 @@ function morningOfficeDrive_() {
   const props = PropertiesService.getScriptProperties();
   const key = 'BRIEFED_' + today_();
   if (props.getProperty(key)) return false;
+  // With location: only a drive that started at home is the commute. Without a fix, fall back to the time rule.
+  const from = JSON.parse(props.getProperty('LAST_DRIVE_FROM') || 'null');
+  if (from && from.day === today_() && placeSaved_('home') && from.place !== 'home') return false;
   const pend = props.getProperty('PENDING_office');
   if (pend && JSON.parse(pend).kind === 'office_in') return false;
   const inToday = query_(DB.events, { and: [
@@ -448,6 +466,34 @@ function morningOfficeDrive_() {
   if (inToday.length) return false;
   props.setProperty(key, '1');
   return true;
+}
+
+/** Saved places (home, office, gym): script property PLACE_<NAME> = "lat,lon", rounded to ~100 m. */
+const PLACE_RADIUS_M = 250;
+function savePlace_(name, p) {
+  if (!p) return { ok: false, error: 'no location in the request' };
+  const v = p.lat.toFixed(3) + ',' + p.lon.toFixed(3);
+  PropertiesService.getScriptProperties().setProperty('PLACE_' + name.toUpperCase(), v);
+  return 'Saved ' + name + '.';
+}
+function placeSaved_(name) { return !!PropertiesService.getScriptProperties().getProperty('PLACE_' + name.toUpperCase()); }
+/** home / office / gym if within PLACE_RADIUS_M of a saved place, else "other". */
+function placeOf_(p) {
+  const props = PropertiesService.getScriptProperties();
+  let best = 'other', bestD = PLACE_RADIUS_M;
+  ['home', 'office', 'gym'].forEach(n => {
+    const v = props.getProperty('PLACE_' + n.toUpperCase());
+    if (!v) return;
+    const [lat, lon] = v.split(',').map(Number);
+    const d = distM_(p.lat, p.lon, lat, lon);
+    if (d <= bestD) { best = n; bestD = d; }
+  });
+  return best;
+}
+function distM_(a1, o1, a2, o2) {
+  const r = Math.PI / 180, dA = (a2 - a1) * r, dO = (o2 - o1) * r;
+  const h = Math.sin(dA / 2) ** 2 + Math.cos(a1 * r) * Math.cos(a2 * r) * Math.sin(dO / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
 }
 
 /**
