@@ -14,7 +14,7 @@ flowchart TB
   SC -- events, health, social --> AS
   SC -- gym arrival --> N8N
   AS["Google Apps Script (free)<br/>phone endpoint · Haiku email agent<br/>car brief · nightly social + cost roll-up"]
-  N8N["n8n (trial)<br/>gym check-in · 3:15 nudge<br/>LinkedIn daily · error alerts"]
+  N8N["n8n (retired 18 Dec)"]
   Notion[("Notion<br/>Health data · Events · To-do · Activity<br/>Memory · Playbook · Run log · Cost log")]
   Opus["Claude scheduled runs (Opus)<br/>morning 7:55 · night 10:55<br/>midday · Sunday review · job digest"]
   AS <--> Notion

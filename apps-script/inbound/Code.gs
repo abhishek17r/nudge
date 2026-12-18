@@ -1247,6 +1247,6 @@ function setupMoved() {
   ScriptApp.newTrigger('gymCheck').timeBased().atHour(11).nearMinute(0).everyDays(1).inTimezone(TZ).create();
   ScriptApp.newTrigger('linkedinDaily').timeBased().atHour(19).nearMinute(20).everyDays(1).inTimezone(TZ).create();
   ScriptApp.newTrigger('failureDigest').timeBased().atHour(7).nearMinute(30).everyDays(1).inTimezone(TZ).create();
-  labelId_('coach-inbox-linkedin');
+  try { labelId_('coach-inbox-linkedin'); } catch (e) { /* label already exists */ }
   Logger.log('Installed gymCheck (15:15 weekdays, 11:00 weekends), linkedinDaily (19:20), failureDigest (07:30).');
 }

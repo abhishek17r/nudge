@@ -1,6 +1,6 @@
 # Nudge — v1 (6 Dec 2026)
 
-Nudge is a personal AI coach. Opus plans on a schedule, Haiku (in n8n) handles email replies in real time, and Notion is the shared memory.
+Nudge is a personal AI coach. Opus plans on a schedule, Haiku (in Google Apps Script) handles email replies and phone events in real time, and Notion is the shared memory.
 
 ![Nudge email workflow in n8n](docs/nudge-n8n-workflow.png)
 
@@ -14,11 +14,11 @@ Write-up: https://claude.ai/artifact/4C8vwB88CB758z93ogUvp6 (tech blog + LinkedI
 | Midday nudge (only when slipping) | Claude scheduled task (Opus 5.5) | 14:25 IST daily |
 | Sunday weekly review + self-review | Claude scheduled task (Opus 5.5) | Sun 09:25 IST |
 | Monthly report | Claude scheduled task (Opus 5.5) | 1st of month, 10:07 IST |
-| Email replies, `Todo:` emails | n8n workflow + Claude Haiku 5.5 | Gmail push via Pub/Sub, seconds |
-| Gym check-in | iPhone Shortcuts "Arrive" automation → n8n gym workflow (logs the visit, emails the day's workout from the Notion "Today's workout" page; 3:15 pm / Sun 11:00 nudge if no check-in) | on arrival at the gym |
-| LinkedIn inbox (abhishek0288r) | n8n workflow (rules + Claude Haiku 5.5) | every 10 min: job alerts parsed into Opportunities; recruiter/InMail/application emails summarised, posted to the day thread with a draft reply (and a Gmail draft for real email senders) |
+| Email replies, `Todo:` emails | Apps Script `pollInbox` + Claude Haiku 5.5 | every 5 min |
+| Gym check-in | iPhone Shortcuts → Apps Script `gymEvent_` (10 min dwell = a visit, then the day's workout; leave logs Done/Partial). `gymCheck` nudges at 15:15 weekdays / 11:00 weekends on planned days with no visit | on arrival / leave |
+| LinkedIn inbox (abhishek0288r) | forwarded to abhishek17r, label `coach-inbox-linkedin` → Apps Script `linkedinDaily` (skips alerts/promos, Haiku on the rest, max 10/day) | once a day, 19:20 |
 | Evening job digest + application packs | Claude scheduled task (Opus 5.5) | 19:37 IST daily |
-| Error alerts | n8n error workflow | on any workflow failure |
+| Error alerts | Apps Script `failureDigest` (day-thread note if any run failed) + Google's trigger-failure emails | 07:30 daily |
 
 Email: one thread per day, subject `Nudge: <Day, D Mon>`, opened by the morning run with the plan and workout; the night run replies in it with a short wrap-up. Weekly and monthly reports get fresh threads. Every Nudge email ends with `[nudge]`.
 
@@ -33,14 +33,14 @@ Email: one thread per day, subject `Nudge: <Day, D Mon>`, opened by the morning 
 
 ## Infra
 
-- n8n cloud: `abhishek01r.app.n8n.cloud`
+- n8n cloud: `abhishek01r.app.n8n.cloud` (retired 18 Dec 2026; exports kept in `n8n/` for reference)
 - Gmail: abhishek17r@gmail.com. Labels: `coach-inbox` (Label_12, watched), `coach-processed` (Label_11), `coach-inbox/cult` (Label_13), `coach-inbox/linkedin` (Label_14).
 - Gmail watch → Pub/Sub topic `projects/life-coach-516909/topics/coach-gmail`, renewed daily at 03:00 by the inbound workflow.
 - Notion: "Life Coach" page with Coach brain, Coach rules, and seven databases (see `notion/databases.md`).
 
 ## Key design decisions
 
-- Thinking vs talking split: Opus in scheduled tasks (Claude plan, no API cost); Haiku in n8n (~$0.01/run).
+- Thinking vs talking split: Opus in scheduled tasks (Claude plan, no API cost); Haiku in Apps Script (~$0.01/run).
 - Duplicate Gmail pushes handled by a Notion claim-row lock (lowest Run ID wins after 3 s).
 - On agent failure: remove both coach labels (no re-push loop), alert, log; scheduled runs are the safety net.
 - Memory lines tagged stated / observed / inferred; Playbook tactics scored weekly from Run log outcomes.
