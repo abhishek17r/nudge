@@ -16,7 +16,11 @@ const TZ = 'Asia/Kolkata';
 const LABEL_INBOX = 'coach-inbox';
 const LABEL_DONE = 'coach-processed';
 const QUERY = '-label:coach-processed newer_than:2d ((label:coach-inbox from:' + ME +
-  ' (subject:"Re: Coach" OR subject:"Re: Nudge" OR subject:Todo)) OR label:coach-inbox-cult OR label:coach-inbox-linkedin)';
+  ' (subject:"Re: Coach" OR subject:"Re: Nudge" OR subject:Todo)) OR label:coach-inbox-cult)';
+// LinkedIn mail (forwarded from his LinkedIn address, labelled coach-inbox-linkedin by a Gmail filter) is
+// handled once a day by linkedinDaily, not every 5 minutes. He chose daily job-email checks (Dec 2026).
+const LINKEDIN_QUERY = '-label:coach-processed newer_than:2d label:coach-inbox-linkedin';
+const LINKEDIN_SKIP = /jobalerts|jobs-listings|newsletters|editors-noreply|news-noreply|learning|premium/i;
 const BUDGET = 15, SHORT_AT = 12;
 const API_TRIGGERS = ['Email reply', 'Cult event', 'LinkedIn event', 'AMP action', 'Tell Nudge', 'Phone agent'];
 
@@ -1168,4 +1172,81 @@ function socialMinutesToday_() {
     else if (open[m[4]] != null) { ms += Math.min(t - open[m[4]], 3 * 3600000); open[m[4]] = null; }
   });
   return Math.round(ms / 60000);
+}
+
+
+/* ---------------- moved from n8n (18 Dec): gym-day check, LinkedIn daily, failure digest ---------------- */
+
+/**
+ * Gym-day check (was n8n "Gym-day check"): 15:15 on weekdays, 11:00 on weekends.
+ * Nudges only when today has a planned workout, nothing is logged for the gym yet,
+ * and he isn't at the gym right now.
+ */
+function gymCheck() {
+  const now = new Date();
+  const dow = Number(fmt_(now, 'u')); // 1 = Mon ... 7 = Sun
+  const hour = Number(fmt_(now, 'H'));
+  const weekend = dow >= 6;
+  if (weekend ? hour !== 11 : hour !== 15) return;
+  const plan = workoutPlan_(today_());
+  if (!plan) return; // no workout planned today (rest day or no plan written)
+  const raw = PropertiesService.getScriptProperties().getProperty('GYM_STATE');
+  const st = raw ? JSON.parse(raw) : null;
+  if (st && st.day === today_() && !st.leftAt) return; // at the gym now
+  const logged = query_(DB.activity, { and: [
+    { property: 'Date', date: { equals: today_() } }, { property: 'Item', select: { equals: 'Gym' } }] });
+  if (logged.length) return;
+  const name = (plan.match(/^Workout:\s*([^,\n]+)/m) || [])[1] || "today's";
+  replyInDayThread_(weekend
+    ? 'Your workout (' + name.trim() + ") isn't logged yet. Still on today? A short session later counts too. If you're skipping, reply \"gym skipped\" and I'll move it."
+    : 'No gym check-in yet for ' + name.trim() + " (usual slot about 3:30). Still going? If you're skipping, reply \"gym skipped\" and I'll move it to another day.");
+}
+
+/** LinkedIn inbox, once a day at about 19:20 (after Avi time). Skips job alerts and promos without a model call. */
+function linkedinDaily() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return;
+  try {
+    const res = gmail_('get', '/messages?maxResults=20&q=' + encodeURIComponent(LINKEDIN_QUERY));
+    const ids = (res.messages || []).map(m => m.id).reverse();
+    const done = labelId_(LABEL_DONE);
+    let ran = 0;
+    for (const id of ids) {
+      const from = String(GmailApp.getMessageById(id).getFrom() || '');
+      if (LINKEDIN_SKIP.test(from) || ran >= 10) { // alerts and promos: nothing to say; cap 10 model runs a day
+        if (LINKEDIN_SKIP.test(from)) gmail_('post', '/messages/' + id + '/modify', { addLabelIds: [done] });
+        continue;
+      }
+      handleMessage_(id);
+      ran++;
+    }
+    console.log('linkedinDaily: ' + ids.length + ' messages, ' + ran + ' model runs');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Morning digest of yesterday's failed runs (was n8n "error alerts"). Silent when nothing failed. */
+function failureDigest() {
+  const y = daysAgo_(1);
+  let rows = [];
+  try {
+    rows = query_(DB.runlog, { and: [{ property: 'Result', select: { equals: 'Error' } },
+      { property: 'When', date: { on_or_after: y } }] });
+  } catch (e) { console.log('failureDigest: ' + e); return; }
+  if (!rows.length) return;
+  const lines = rows.slice(0, 8).map(r => '- ' + String(r.Run || 'Run').slice(0, 90) + (r.Error ? ': ' + String(r.Error).slice(0, 120) : ''));
+  replyInDayThread_('Heads-up: ' + rows.length + ' Nudge run' + (rows.length > 1 ? 's' : '') + " failed since yesterday. Nothing for you to do unless it keeps happening.\n" + lines.join('\n'));
+}
+
+/** Run once from the editor after deploying: installs the three triggers above. */
+function setupMoved() {
+  ['gymCheck', 'linkedinDaily', 'failureDigest'].forEach(fn =>
+    ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === fn).forEach(t => ScriptApp.deleteTrigger(t)));
+  ScriptApp.newTrigger('gymCheck').timeBased().atHour(15).nearMinute(15).everyDays(1).inTimezone(TZ).create();
+  ScriptApp.newTrigger('gymCheck').timeBased().atHour(11).nearMinute(0).everyDays(1).inTimezone(TZ).create();
+  ScriptApp.newTrigger('linkedinDaily').timeBased().atHour(19).nearMinute(20).everyDays(1).inTimezone(TZ).create();
+  ScriptApp.newTrigger('failureDigest').timeBased().atHour(7).nearMinute(30).everyDays(1).inTimezone(TZ).create();
+  labelId_('coach-inbox-linkedin');
+  Logger.log('Installed gymCheck (15:15 weekdays, 11:00 weekends), linkedinDaily (19:20), failureDigest (07:30).');
 }
