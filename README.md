@@ -16,7 +16,7 @@ Write-up: https://claude.ai/artifact/4C8vwB88CB758z93ogUvp6 (tech blog + LinkedI
 | Monthly report | Claude scheduled task (Opus 5.5) | 1st of month, 10:07 IST |
 | Email replies, `Todo:` emails | Apps Script `pollInbox` + Claude Haiku 5.5 | every 5 min |
 | Gym check-in | iPhone Shortcuts → Apps Script `gymEvent_` (10 min dwell = a visit, then the day's workout; leave logs Done/Partial). `gymCheck` nudges at 15:15 weekdays / 11:00 weekends on planned days with no visit | on arrival / leave |
-| LinkedIn inbox (abhishek0288r) | forwarded to abhishek17r, label `coach-inbox-linkedin` → Apps Script `linkedinDaily` (skips alerts/promos, Haiku on the rest, max 10/day) | once a day, 19:20 |
+| LinkedIn inbox (abhishek0288r) | Gmail filter in abhishek0288r forwards linkedin.com mail (minus job alerts, news, promos, invitations, notifications) to abhishek17r; a filter there skips the inbox and labels it `coach-inbox/linkedin` → Apps Script `linkedinDaily` (skips alerts/promos, Haiku on the rest, max 10/day) | once a day, 19:20 |
 | Evening job digest + application packs | Claude scheduled task (Opus 5.5) | 19:37 IST daily |
 | Error alerts | Apps Script `failureDigest` (day-thread note if any run failed) + Google's trigger-failure emails | 07:30 daily |
 
